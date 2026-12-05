@@ -314,8 +314,7 @@
         <div id="lpBox" style="display:none">
           <button class="pay-btn" id="lpScan" type="button">掃客人的 LINE Pay 付款碼</button>
           <input class="input" id="lpKey" inputmode="numeric" autocomplete="off" placeholder="相機掃不到時，手動輸入付款碼下方的數字" style="margin-top:8px" />
-          <p class="faint" id="lpMsg" style="margin:8px 0 6px; min-height:18px"></p>
-          <button type="button" class="sub-btn" id="lpManual" style="margin:0 0 14px">客人已用店內原本的方式付款，只記錄</button>
+          <p class="faint" id="lpMsg" style="margin:8px 0 14px; min-height:18px"></p>
         </div>
         <p class="faint" id="nonCashHint" style="display:none; margin:0 0 14px">確認客人已經付款完成再按「完成」。</p>
         <div class="field" id="carrierBox">
@@ -659,9 +658,9 @@
       if (code.length < 12) { F('lpMsg').textContent = '付款碼不完整，請重新掃描'; return; }
       const car = carrierVal(); if (car === false) return;
       if (lpBusy) return; lpBusy = true;
-      F('lpScan').disabled = true; F('lpManual').disabled = true; F('lpMsg').style.color = ''; F('lpMsg').textContent = `向 LINE Pay 請款 ${money(payOrder.total)} 中…（最久約 40 秒，請勿關閉）`;
+      F('lpScan').disabled = true; F('lpMsg').style.color = ''; F('lpMsg').textContent = `向 LINE Pay 請款 ${money(payOrder.total)} 中…（最久約 40 秒，請勿關閉）`;
       const { data, error } = await sb.functions.invoke('linepay-pay', { body: { order_id: payOrder.id, one_time_key: code, client_uuid: payId, carrier: car } });
-      lpBusy = false; F('lpScan').disabled = false; F('lpManual').disabled = false; F('lpKey').value = '';
+      lpBusy = false; F('lpScan').disabled = false; F('lpKey').value = '';
       if (error) {
         let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {}
         F('lpMsg').style.color = 'var(--danger)'; F('lpMsg').textContent = msg; return;
@@ -670,7 +669,7 @@
     }
     F('lpScan').onclick = async () => { const v = await scanCode('掃客人的 LINE Pay 付款碼'); if (v) lpCharge(v); };
     F('lpKey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lpCharge(F('lpKey').value); } });
-    F('lpManual').onclick = () => { if (!confirm('確認客人已經用店內原本的 LINE Pay 付款完成？這裡只記錄，不會向 LINE Pay 請款。')) return; F('payOk').onclick(); };
+
     F('doneOk').onclick = () => show('payMask', false);
 
     // ── 原因輸入 ──
