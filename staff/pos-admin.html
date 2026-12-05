@@ -37,6 +37,11 @@
     .rp-prod .n.none { color: #c9b99f; }
     .rrow { display: grid; grid-template-columns: 1fr 120px 56px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
     .rrow .input { padding: 7px 9px; }
+    .prow2 { display: grid; grid-template-columns: 1fr 1.2fr 64px 64px 1.6fr 212px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .prow2.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
+    .prow2 .input { padding: 7px 9px; }
+    .prow2 .mtag { margin: 0 4px 4px 0; }
+    .steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.9; color: var(--ink-soft); }
     @media (max-width: 800px) { .pa { grid-template-columns: 1fr; } .mrow { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
@@ -56,6 +61,7 @@
       <button class="tab active" data-s="prod">商品</button>
       <button class="tab" data-s="mods">加價選項</button>
       <button class="tab" data-s="recipe">配方用量</button>
+      <button class="tab" data-s="print">出單機</button>
     </div>
 
     <!-- 商品 -->
@@ -98,6 +104,26 @@
       </div>
     </div>
 
+    <!-- 出單機 -->
+    <div id="sPrint" style="display:none">
+      <div class="card">
+        <h2 class="card-h" style="margin-bottom:6px">出單機</h2>
+        <p class="faint" style="margin-top:0">收銀送單、加點時自動印製作單；結帳時可印明細（不是發票）。「只印分類」沒選＝全部品項都印。</p>
+        <div class="prow2 head"><span>名稱</span><span>印表機 IP</span><span>製作單</span><span>結帳明細</span><span>只印分類</span><span></span></div>
+        <div id="printers"></div>
+        <button class="btn btn-primary btn-sm" id="addPrinter" style="margin-top:12px">＋ 新增出單機</button>
+      </div>
+      <div class="card">
+        <h2 class="card-h" style="margin-bottom:6px">第一次接印表機</h2>
+        <ol class="steps">
+          <li>印表機插網路線，接到店裡的路由器；按住印表機的進紙鍵開機，會印出狀態頁，上面有 IP 位址。</li>
+          <li>在這裡新增一台，填 IP。</li>
+          <li>在要收銀的 iPad 上用 Safari 打開 <b>https://印表機IP</b>，出現安全警告時選「顯示詳細資訊 → 瀏覽此網站」信任它（每台 iPad 做一次）。</li>
+          <li>回來按「測試列印」，印得出來就完成了。</li>
+        </ol>
+      </div>
+    </div>
+
     <!-- 加價選項 -->
     <div id="sMods" style="display:none">
       <div class="card">
@@ -112,6 +138,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../config.js"></script>
   <script src="staff.js"></script>
+  <script src="eprint.js"></script>
   <script>
   (async () => {
     const { sb, toast, escapeHtml: esc } = JB;
@@ -236,6 +263,8 @@
       F('sProd').style.display = b.dataset.s === 'prod' ? '' : 'none';
       F('sMods').style.display = b.dataset.s === 'mods' ? '' : 'none';
       F('sRecipe').style.display = b.dataset.s === 'recipe' ? '' : 'none';
+      F('sPrint').style.display = b.dataset.s === 'print' ? '' : 'none';
+      if (b.dataset.s === 'print') loadPrinters();
       if (b.dataset.s === 'mods') renderMods();
       if (b.dataset.s === 'recipe') loadRecipe();
     });
@@ -300,6 +329,51 @@
       const { error } = await sb.from('pos_recipes').delete().eq('product_id', rpProd).eq('stock_item_id', row.dataset.r);
       if (error) return toast(error.message, 'error');
       recipes = recipes.filter(x => !(x.product_id === rpProd && x.stock_item_id === row.dataset.r)); renderRecipe(); flash();
+    });
+
+    // ── 出單機 ──
+    let printers = [];
+    async function loadPrinters() {
+      const { data, error } = await sb.from('pos_printers').select('*').eq('is_active', true).order('sort_order').order('id');
+      if (error) return toast(error.message, 'error');
+      printers = data; renderPrinters();
+    }
+    function renderPrinters() {
+      F('printers').innerHTML = printers.map(p => `<div class="prow2" data-pr="${p.id}">
+          <input class="input" data-f="name" value="${esc(p.name)}" />
+          <input class="input" data-f="host" value="${esc(p.host)}" placeholder="192.168.1.50" inputmode="decimal" />
+          <button class="sw ${p.ticket ? 'on' : ''}" data-act="ticket" aria-label="印製作單"></button>
+          <button class="sw ${p.receipt ? 'on' : ''}" data-act="receipt" aria-label="印結帳明細"></button>
+          <div>${cats.filter(c => c.is_active).map(c => `<span class="mtag ${(p.categories || []).includes(c.key) ? 'on' : ''}" data-ck="${esc(c.key)}">${esc(c.name)}</span>`).join('')}</div>
+          <span style="display:flex; gap:4px"><button class="btn btn-ghost btn-sm" data-act="test">測試列印</button><a class="btn btn-ghost btn-sm" href="https://${esc(p.host)}" target="_blank" rel="noopener">信任憑證</a><button class="x" data-act="del" aria-label="刪除">×</button></span>
+        </div>`).join('') || '<p class="faint">還沒有出單機。</p>';
+    }
+    F('addPrinter').onclick = async () => {
+      const { data, error } = await sb.from('pos_printers').insert({ name: printers.length ? '出單機 ' + (printers.length + 1) : '吧台', host: '192.168.1.', ticket: true, sort_order: (printers.length + 1) * 10 }).select().single();
+      if (error) return toast(error.message, 'error');
+      printers.push(data); renderPrinters(); flash();
+      const inp = F('printers').querySelector(`[data-pr="${data.id}"] [data-f="host"]`); inp.focus();
+    };
+    F('printers').addEventListener('change', async e => {
+      const row = e.target.closest('[data-pr]'), f = e.target.dataset.f; if (!row || !f) return;
+      const p = printers.find(x => x.id === Number(row.dataset.pr)), v = e.target.value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      if (!v) { e.target.value = p[f]; return; }
+      if (await save('pos_printers', p.id, { [f]: v }, p)) renderPrinters();
+    });
+    F('printers').addEventListener('click', async e => {
+      const row = e.target.closest('[data-pr]'); if (!row) return;
+      const p = printers.find(x => x.id === Number(row.dataset.pr));
+      const t = e.target.closest('[data-ck]');
+      if (t) { const set = new Set(p.categories || []); set.has(t.dataset.ck) ? set.delete(t.dataset.ck) : set.add(t.dataset.ck); await save('pos_printers', p.id, { categories: set.size ? [...set] : null }, p); return renderPrinters(); }
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'ticket' || b.dataset.act === 'receipt') { await save('pos_printers', p.id, { [b.dataset.act]: !p[b.dataset.act] }, p); renderPrinters(); }
+      if (b.dataset.act === 'del') { if (!confirm(`刪除「${p.name}」？`)) return; if (await save('pos_printers', p.id, { is_active: false })) { printers = printers.filter(x => x.id !== p.id); renderPrinters(); } }
+      if (b.dataset.act === 'test') {
+        b.disabled = true; b.textContent = '列印中…';
+        const r = await EPrint.send(p.host, EPrint.ticketXml({ ticket_no: 0, dine: '測試', table_label: p.name }, [{ name: '測試列印', qty: 1, mods: [{ name: '中文字型' }], note: '印得出來就完成了' }]));
+        b.disabled = false; b.textContent = '測試列印';
+        r.ok ? toast(`${p.name} 測試列印成功`) : toast(`${p.name}：${r.error}`, 'error');
+      }
     });
 
     await load(); renderProd();
