@@ -240,7 +240,13 @@
         <div class="wl">
           <div class="card" style="margin:0">
             <h2 class="card-h">登記候位</h2>
-            <div class="field"><label class="label">聯繫人</label><input class="input" id="wName" placeholder="例：王小姐" autocomplete="off" /></div>
+            <div class="field">
+              <label class="label">聯繫人</label>
+              <div style="display:flex; gap:8px">
+                <input class="input" id="wName" placeholder="姓，例：王" autocomplete="off" maxlength="10" style="flex:1; font-size:18px" />
+                <div class="seg2" id="wTitle" style="margin:0; flex:none; width:180px"><button type="button" class="on" data-t="小姐">小姐</button><button type="button" data-t="先生">先生</button></div>
+              </div>
+            </div>
             <div class="field"><label class="label">電話</label><input class="input" id="wPhone" type="tel" inputmode="tel" placeholder="0912 345 678" autocomplete="off" /></div>
             <div class="field">
               <label class="label">幾位</label>
@@ -786,7 +792,9 @@
     });
 
     // ── 候位（db/65）：登記聯繫人、電話、幾位 → 依序入座（選桌後直接開始點餐）──
-    let wSize = 2, waitRows = [], seatFor = null;
+    let wSize = 2, waitRows = [], seatFor = null, wTitle = '小姐';
+    // 聯繫人只打姓，稱謂點選（預設小姐），存成「王小姐」
+    F('wTitle').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; wTitle = b.dataset.t; [...F('wTitle').children].forEach(x => x.classList.toggle('on', x === b)); });
     const PPL = [1, 2, 3, 4, 5, 6];
     const drawPpl = () => { F('wPpl').innerHTML = PPL.map(n => `<button data-n="${n}" class="${n === wSize ? 'on' : ''}">${n}</button>`).join(''); };
     drawPpl();
@@ -812,15 +820,15 @@
     }
     async function refreshWaitCount() { const { count } = await sb.from('pos_waitlist').select('id', { count: 'exact', head: true }).eq('day', todayStr()).eq('status', 'waiting'); setWaitBadge(count || 0); }
     F('wAdd').onclick = async () => {
-      const name = F('wName').value.trim(), phone = F('wPhone').value.trim(), note = F('wNote').value.trim();
-      if (!name) { F('wName').focus(); return toast('請填聯繫人', 'error'); }
+      const sur = F('wName').value.trim(), name = sur ? sur + wTitle : '', phone = F('wPhone').value.trim(), note = F('wNote').value.trim();
+      if (!sur) { F('wName').focus(); return toast('請填姓氏', 'error'); }
       if (!(wSize >= 1 && wSize <= 50)) return toast('人數不對', 'error');
       F('wAdd').disabled = true;
       const { data, error } = await sb.from('pos_waitlist').insert({ name, phone: phone || null, party_size: wSize, note: note || null }).select('queue_no').single();
       F('wAdd').disabled = false;
       if (error) return toast(error.message, 'error');
       toast(`已登記 ${data.queue_no} 號・${name}・${wSize} 位`);
-      F('wName').value = ''; F('wPhone').value = ''; F('wNote').value = ''; F('wSize').value = ''; wSize = 2; drawPpl();
+      F('wName').value = ''; wTitle = '小姐'; [...F('wTitle').children].forEach(x => x.classList.toggle('on', x.dataset.t === '小姐')); F('wPhone').value = ''; F('wNote').value = ''; F('wSize').value = ''; wSize = 2; drawPpl();
       loadWait();
     };
     F('wList').addEventListener('click', async e => {
