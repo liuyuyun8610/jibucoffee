@@ -710,11 +710,13 @@
       F('dc_revenue').value = data && data.cash_revenue != null ? data.cash_revenue : '';
       // 自建收銀的今日金額（跟 iCHEF 並行期間先當參考，按「帶入」才填）
       try {
-        const { data: po } = await sb.from('pos_orders').select('total,pay_method').eq('business_date', todayStr()).eq('status', 'paid');
-        if (po && po.length) {
+        const { data: all } = await sb.from('pos_orders').select('total,pay_method,status').eq('business_date', todayStr()).neq('status', 'void');
+        const po = (all || []).filter(o => o.status === 'paid'), openN = (all || []).filter(o => o.status === 'open').length;
+        if (all && all.length) {
           const cash = po.filter(o => o.pay_method === 'cash').reduce((a, o) => a + o.total, 0), lp = po.filter(o => o.pay_method === 'linepay').reduce((a, o) => a + o.total, 0);
           const h = F('dc_pos_hint'); h.classList.remove('hidden');
-          h.innerHTML = `收銀系統今天：現金 ${formatCurrency(cash)}・LINE Pay ${formatCurrency(lp)}　<a href="#" id="dc_pos_fill">帶入</a>`;
+          h.innerHTML = `收銀系統今天：現金 ${formatCurrency(cash)}・LINE Pay ${formatCurrency(lp)}　<a href="#" id="dc_pos_fill">帶入</a>`
+            + (openN ? `<br><span style="color:var(--danger)">還有 ${openN} 張未結帳，先到收銀結完再交班</span>` : '');
           F('dc_pos_fill').onclick = e => { e.preventDefault(); F('dc_revenue').value = cash; F('dc_linepay').value = lp; dcCalc(); };
         }
       } catch (e) { /* 收銀資料表還沒建時略過 */ }
