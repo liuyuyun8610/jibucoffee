@@ -1,6 +1,6 @@
 /* 出單（2026-12-05）：吧台製作單、結帳明細。
-   印法一：Epson ePOS-Print——網頁直接 POST XML 到 https://<印表機>/cgi-bin/epos/service.cgi（TM-m30III 內建）。
-          網站是 https，所以印表機也要走 https；每台 iPad 第一次要先用 Safari 打開 https://<印表機 IP> 信任它的憑證。
+   印法一：Epson ePOS-Print——XML 送到 http://<印表機>/cgi-bin/epos/service.cgi（TM-m30III 內建）。
+          由 iPad 收銀 App 的原生外掛 EposPrinter 代送（2026-12-06 起），網頁本身不直連，所以不用信任憑證。
    印法二：沒設定印表機時，用瀏覽器列印 57mm 版面（AirPrint 或任何印表機）。
    依賴：無。用法：EPrint.send(host, EPrint.ticketXml(...)) / EPrint.browserPrint(EPrint.ticketHtml(...)) */
 (function () {
@@ -52,22 +52,21 @@
     return wrap(b);
   }
 
-  /* 送到印表機。成功回 {ok:true}；失敗回 {ok:false, error}（連不到多半是還沒信任憑證或不在同一個網路） */
+  /* 送到印表機：只在 iPad 收銀 App 內，由原生外掛 EposPrinter 用 http 直連印表機（不用信任憑證）。
+     成功回 {ok:true}；失敗回 {ok:false, error} */
   async function send(host, xml, timeoutMs = 10000) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs + 2000);
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.EposPrinter;
+    if (!P) return { ok: false, error: '列印要在 iPad 收銀 App 裡操作' };
     try {
-      const r = await fetch(`https://${host}/cgi-bin/epos/service.cgi?devid=local_printer&timeout=${timeoutMs}`, {
-        method: 'POST', body: xml, signal: ctl.signal,
-        headers: { 'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': '""', 'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT' },
-      });
-      const txt = await r.text();
+      const r = await P.send({ host, xml, timeout: timeoutMs });
+      const txt = r.body || '';
       if (/success="true"/.test(txt)) return { ok: true };
       const code = (txt.match(/code="([^"]*)"/) || [])[1] || ('HTTP ' + r.status);
       const MSG = { EPTR_COVER_OPEN: '上蓋沒蓋好', EPTR_REC_EMPTY: '沒紙了', EPTR_AUTOCUTTER: '裁刀卡住', EX_TIMEOUT: '印表機沒回應', EPTR_UNRECOVERABLE: '印表機故障' };
       return { ok: false, error: MSG[code] || code };
     } catch (e) {
-      return { ok: false, error: e.name === 'AbortError' ? '印表機沒回應' : '連不到印表機（同一個網路？憑證信任了嗎？）' };
-    } finally { clearTimeout(t); }
+      return { ok: false, error: /timed out|逾時/i.test(e.message || '') ? '印表機沒回應' : '連不到印表機（iPad 和印表機在同一個網路嗎？IP 對嗎？）' };
+    }
   }
 
   // ── 瀏覽器列印（備援）──

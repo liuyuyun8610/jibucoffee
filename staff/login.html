@@ -104,13 +104,15 @@
       p.type = p.type === 'password' ? 'text' : 'password';
     });
 
+    // 收銀 iPad App（UA 帶 JibuPOS）登入後一律進收銀
+    const IN_POS_APP = /JibuPOS/.test(navigator.userAgent);
     // 已登入就依角色導向（讀本地 session，不打網路）
     (async () => {
       const { data: { session } } = await sb.auth.getSession();
       if (!session || !session.user) return;
       const { data: staff } = await sb.from('staff').select('role,is_active').eq('id', session.user.id).maybeSingle();
       if (staff && staff.is_active !== false) {
-        location.replace(staff.role === 'owner' ? 'manage.html' : 'me.html');
+        location.replace(IN_POS_APP ? 'pos.html' : (staff.role === 'owner' ? 'manage.html' : 'me.html'));
       } else {
         await sb.auth.signOut();
       }
@@ -137,7 +139,7 @@
         btn.disabled = false; btn.textContent = 'Log In';
         return;
       }
-      location.replace(staff.role === 'owner' ? 'manage.html' : 'me.html');
+      location.replace(IN_POS_APP ? 'pos.html' : (staff.role === 'owner' ? 'manage.html' : 'me.html'));
     });
   </script>
 </body>

@@ -37,7 +37,7 @@
     .rp-prod .n.none { color: #c9b99f; }
     .rrow { display: grid; grid-template-columns: 1fr 120px 56px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
     .rrow .input { padding: 7px 9px; }
-    .prow2 { display: grid; grid-template-columns: 1fr 1.2fr 64px 64px 1.6fr 212px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .prow2 { display: grid; grid-template-columns: 1fr 1.2fr 64px 64px 1.6fr 40px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
     .prow2.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
     .prow2 .input { padding: 7px 9px; }
     .prow2 .mtag { margin: 0 4px 4px 0; }
@@ -51,7 +51,6 @@
     <div class="right">
       <span class="saved" id="saved"></span>
       <a href="tables.html" class="who">桌位管理</a>
-      <a href="pos.html" class="who">收銀</a>
       <a href="manage.html#journal" class="who">返回店務</a>
     </div>
   </div>
@@ -118,8 +117,7 @@
         <ol class="steps">
           <li>印表機插網路線，接到店裡的路由器；按住印表機的進紙鍵開機，會印出狀態頁，上面有 IP 位址。</li>
           <li>在這裡新增一台，填 IP。</li>
-          <li>在要收銀的 iPad 上用 Safari 打開 <b>https://印表機IP</b>，出現安全警告時選「顯示詳細資訊 → 瀏覽此網站」信任它（每台 iPad 做一次）。</li>
-          <li>回來按「測試列印」，印得出來就完成了。</li>
+          <li>iPad 連上同一個 Wi-Fi，打開「一坨收銀」App，在收銀頁補印任一張單，印得出來就完成了。</li>
         </ol>
       </div>
     </div>
@@ -345,7 +343,7 @@
           <button class="sw ${p.ticket ? 'on' : ''}" data-act="ticket" aria-label="印製作單"></button>
           <button class="sw ${p.receipt ? 'on' : ''}" data-act="receipt" aria-label="印結帳明細"></button>
           <div>${cats.filter(c => c.is_active).map(c => `<span class="mtag ${(p.categories || []).includes(c.key) ? 'on' : ''}" data-ck="${esc(c.key)}">${esc(c.name)}</span>`).join('')}</div>
-          <span style="display:flex; gap:4px"><button class="btn btn-ghost btn-sm" data-act="test">測試列印</button><a class="btn btn-ghost btn-sm" href="https://${esc(p.host)}" target="_blank" rel="noopener">信任憑證</a><button class="x" data-act="del" aria-label="刪除">×</button></span>
+          <button class="x" data-act="del" aria-label="刪除">×</button>
         </div>`).join('') || '<p class="faint">還沒有出單機。</p>';
     }
     F('addPrinter').onclick = async () => {

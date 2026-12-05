@@ -112,7 +112,7 @@
         <button class="tab" data-v="open">未結帳<span class="badge-n hidden" id="openN"></span></button>
         <button class="tab" data-v="orders">今日訂單</button>
       </div>
-      <a href="me.html" class="who">返回</a>
+      <button class="who" id="posOut" style="background:none;border:0;cursor:pointer;font:inherit">登出</button>
     </div>
   </div>
 
@@ -182,9 +182,8 @@
         <div class="tabs" id="tblAreas" style="margin:0; border:0"></div>
       </div>
       <svg class="floor" id="tblFloor"></svg>
-      <p class="faint" style="margin:8px 0 12px">深色＝還沒結帳的桌。桌位在「桌位管理」調整。</p>
+      <p class="faint" style="margin:8px 0 12px">深色＝還沒結帳的桌。桌位在後台「收銀設定 → 桌位管理」調整。</p>
       <div style="display:flex; gap:8px; justify-content:flex-end">
-        <a class="btn btn-ghost" href="tables.html">桌位管理</a>
         <span style="flex:1"></span>
         <button class="btn btn-ghost" id="tblNone">不指定桌位</button>
         <button class="btn btn-ghost" id="tblCancel">取消</button>
@@ -272,8 +271,12 @@
     const { sb, toast, escapeHtml: esc, todayStr } = JB;
     const auth = await JB.requireAuth(); if (!auth) return;
     const me = auth.staff, canVoid = me.role === 'owner' || me.can_daily_close;
-    if (!me.can_pos) { location.replace('me.html'); return; }   // 收銀測試期只開給 can_pos 帳號（db/58）
+    // 收銀只在 iPad 收銀 App 內使用（App 的 UA 帶 JibuPOS）；後台只負責設定與報表
+    const stop = msg => { document.body.innerHTML = `<div style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center;font-family:'Noto Sans TC',sans-serif;color:#5c4830"><div><p style="font-size:18px;font-weight:500;margin:0 0 8px">${msg}</p><button id="so" style="margin-top:12px;padding:10px 20px;border-radius:10px;border:0;background:#8b6f47;color:#fff;font-size:15px">登出</button></div></div>`; document.getElementById('so').onclick = async () => { await sb.auth.signOut(); location.replace('login.html'); }; };
+    if (!/JibuPOS/.test(navigator.userAgent)) { stop('收銀請用 iPad 上的「一坨收銀」App'); return; }
+    if (!me.can_pos) { stop('這個帳號沒有收銀權限，請聯絡老闆'); return; }   // can_pos（db/58）
     const F = id => document.getElementById(id);
+    F('posOut').onclick = async () => { if (!confirm('登出收銀？')) return; await sb.auth.signOut(); location.replace('login.html'); };
     const money = n => '$' + Number(n || 0).toLocaleString('en-US');
     const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' };
     const hm = s => new Date(s).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
