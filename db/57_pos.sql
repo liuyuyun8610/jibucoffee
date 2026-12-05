@@ -141,7 +141,7 @@ declare
   v_no int; v_sub int := 0; v_total int; it jsonb; m record; v_price int; v_qty int;
   v_mods jsonb; v_mp int; md record; v_cat text; v_lines jsonb := '[]';
 begin
-  if not public.is_active_staff() then raise exception '只有在職員工可以結帳' using errcode = '42501'; end if;
+  if not public.is_pos_user() then raise exception '這個帳號沒有開收銀權限' using errcode = '42501'; end if;   -- is_pos_user 見 db/58
   select * into v_old from public.pos_orders where client_uuid = p_client;
   if found then   -- 同一次結帳重送：回傳原本那筆
     return jsonb_build_object('id', v_old.id, 'ticket_no', v_old.ticket_no, 'total', v_old.total, 'change_due', v_old.change_due, 'dup', true);
@@ -202,7 +202,7 @@ create or replace function public.pos_void_order(p_id uuid, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
 declare o public.pos_orders;
 begin
-  if not public.is_daily_closer() then raise exception '只有老闆或可做大交班的人可以作廢' using errcode = '42501'; end if;
+  if not public.is_pos_user() or not public.is_daily_closer() then raise exception '只有開了收銀權限、且可做大交班的人可以作廢' using errcode = '42501'; end if;
   if coalesce(trim(p_reason),'') = '' then raise exception '請填作廢原因'; end if;
   select * into o from public.pos_orders where id = p_id for update;
   if not found then raise exception '找不到這筆訂單'; end if;

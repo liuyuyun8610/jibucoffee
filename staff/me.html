@@ -311,7 +311,7 @@
       await loadShiftToday();
       initMyShiftCal();
       loadPayslips();
-      renderStoreTiles(canDaily);
+      renderStoreTiles(canDaily, !!me.can_pos);
       renderTodo();
       renderNotify();
       loadAnnouncement();
@@ -519,10 +519,10 @@
     }
 
     /* ===== 店務 ===== */
-    function renderStoreTiles(canDaily) {
+    function renderStoreTiles(canDaily, canPos) {
       const tiles = [];
-      // 收銀（自建 POS 第一階段，2026-12-05）：在職員工都能結帳
-      tiles.push(`<a class="store-tile" href="pos.html"><span class="ic" style="width:24px;height:24px;color:var(--accent-deep)">${JB.icons.coin.replace('class="ico"', 'class="ico" style="width:24px;height:24px"')}</span><div class="t">收銀<div class="s">點餐結帳、今日訂單</div></div><span class="chev">›</span></a>`);
+      // 收銀（自建 POS 第一階段，2026-12-05）：測試期只有 staff.can_pos 的帳號看得到（db/58）
+      if (canPos) tiles.push(`<a class="store-tile" href="pos.html"><span class="ic" style="width:24px;height:24px;color:var(--accent-deep)">${JB.icons.coin.replace('class="ico"', 'class="ico" style="width:24px;height:24px"')}</span><div class="t">收銀<div class="s">點餐結帳、今日訂單</div></div><span class="chev">›</span></a>`);
       if (canDaily) tiles.push(`<a class="store-tile" onclick="document.getElementById('dailyCloseCard').scrollIntoView({behavior:'smooth'})"><span class="ic">🧾</span><div class="t">大交班<div class="s">下班結帳、零用金支出</div></div><span class="chev">›</span></a>`);
       tiles.push(`<a class="store-tile" href="recipes.html"><span class="ic">📖</span><div class="t">菜單 / SOP<div class="s">品項做法、烘烤微波時間</div></div><span class="chev">›</span></a>`);
       tiles.push(`<div class="store-tile soon"><span class="ic">🛒</span><div class="t">庫存叫貨回報<div class="s">即將推出</div></div></div>`);

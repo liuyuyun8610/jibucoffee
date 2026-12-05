@@ -188,6 +188,7 @@
     const { sb, formatCurrency: $$, toast, escapeHtml: esc, todayStr } = JB;
     const auth = await JB.requireAuth(); if (!auth) return;
     const me = auth.staff, canVoid = me.role === 'owner' || me.can_daily_close;
+    if (!me.can_pos) { location.replace('me.html'); return; }   // 收銀測試期只開給 can_pos 帳號（db/58）
     const F = id => document.getElementById(id);
     const money = n => '$' + Number(n || 0).toLocaleString('en-US');
     const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' };
