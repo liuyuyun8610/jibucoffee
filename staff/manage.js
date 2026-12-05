@@ -66,6 +66,8 @@
     const auth = await requireAuth({ role: 'owner' });
     if (!auth) return;
     ME = auth.staff;
+    // 收銀設定、桌位管理：測試期只給 can_pos 帳號（db/58）
+    if (ME.can_pos) ['tabPosAdmin', 'tabTables'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('hidden'); });
     F('who').textContent = ME.name;
     F('app').style.opacity = 1;
     const { data: cats } = await sb.from('payroll_categories').select('*').order('created_at');

@@ -129,7 +129,7 @@
         <div class="cart-f">
           <div id="newOpts">
             <div class="seg2" id="dineSeg"><button class="on" data-d="內用">內用</button><button data-d="外帶">外帶</button></div>
-            <div class="tbl-row"><span class="label">桌號／牌號</span><input class="input" id="tableIn" placeholder="可不填" /></div>
+            <button class="sub-btn" id="tablePick" style="margin:0 0 12px">選桌位（可不選）</button>
           </div>
           <div class="sum"><span class="k" id="cartCount">0 項</span><span class="v" id="cartTotal">$0</span></div>
           <button class="pay-btn" id="sendBtn" disabled>送單</button>
@@ -169,6 +169,24 @@
       <div style="display:flex; gap:8px; justify-content:flex-end">
         <button class="btn btn-ghost" id="optCancel">取消</button>
         <button class="btn btn-primary" id="optOk">加入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 選桌位 -->
+  <div class="modal-mask" id="tblMask">
+    <div class="modal" style="max-width:760px">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px">
+        <h3 class="modal-h" style="margin:0">選桌位</h3>
+        <div class="tabs" id="tblAreas" style="margin:0; border:0"></div>
+      </div>
+      <svg class="floor" id="tblFloor"></svg>
+      <p class="faint" style="margin:8px 0 12px">深色＝還沒結帳的桌。桌位在「桌位管理」調整。</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end">
+        <a class="btn btn-ghost" href="tables.html">桌位管理</a>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost" id="tblNone">不指定桌位</button>
+        <button class="btn btn-ghost" id="tblCancel">取消</button>
       </div>
     </div>
   </div>
@@ -246,6 +264,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../config.js"></script>
   <script src="staff.js"></script>
+  <script src="floor.js"></script>
   <script>
   (async () => {
     const { sb, toast, escapeHtml: esc, todayStr } = JB;
@@ -303,6 +322,8 @@
       F('newOpts').style.display = addTo ? 'none' : '';
       F('sendBtn').textContent = addTo ? '送出加點' : '送單';
       F('sendPayBtn').style.display = addTo ? 'none' : '';
+      F('tablePick').textContent = pickTable ? `桌位：${pickTable.label}（點此更換）` : '選桌位（可不選）';
+      F('tablePick').style.color = pickTable ? 'var(--accent-deep)' : '';
     }
     F('cart').addEventListener('click', e => {
       const t = e.target.closest('button'); if (!t) return;
@@ -363,17 +384,48 @@
       sendId = sendId || uuid();   // 網路不穩重按也只會成立一次
       const r = addTo
         ? await sb.rpc('pos_add_items', { p_client: sendId, p_order: addTo.id, p_items: payload() })
-        : await sb.rpc('pos_open_order', { p_client: sendId, p_items: payload(), p_dine: dine, p_table: F('tableIn').value.trim() || null });
+        : await sb.rpc('pos_open_order', { p_client: sendId, p_items: payload(), p_dine: dine, p_table_id: pickTable ? pickTable.id : null });
       sending = false; renderCart();
       if (r.error) return toast('沒有送出：' + r.error.message + '（可以再按一次，不會重複）', 'error');
       const d = r.data, wasAdd = !!addTo;
-      sendId = null; cart = []; addTo = null; F('tableIn').value = ''; renderCart(); refreshOpenCount();
-      if (thenPay) return openPay({ id: d.id, ticket_no: d.ticket_no, total: d.total, table_label: null, dine });
+      const tl = pickTable ? pickTable.label : null;
+      sendId = null; cart = []; addTo = null; pickTable = null; renderCart(); refreshOpenCount();
+      if (thenPay) return openPay({ id: d.id, ticket_no: d.ticket_no, total: d.total, table_label: tl, dine });
       F('sentKind').textContent = wasAdd ? '已加點' : '已送單・取餐號';
       F('sentNo').textContent = d.ticket_no;
       F('sentInfo').textContent = wasAdd ? `這張單目前 ${money(d.total)}` : `未結帳 ${money(d.total)}，客人要走時到「未結帳」結帳`;
       show('sentMask', true);
     }
+    // ── 選桌位（平面圖）──
+    let pickTable = null, fAreas = [], fTables = [], fArea = null, busyMap = {};
+    async function openTablePick() {
+      const [a, t, o] = await Promise.all([
+        sb.from('pos_areas').select('*').eq('is_active', true).order('sort_order').order('id'),
+        sb.from('pos_tables').select('*').eq('is_active', true),
+        sb.from('pos_orders').select('table_id,ticket_no,total').eq('status', 'open').not('table_id', 'is', null),
+      ]);
+      if (a.error || t.error) return toast((a.error || t.error).message, 'error');
+      fAreas = a.data; fTables = t.data; busyMap = {};
+      (o.data || []).forEach(x => { const b = busyMap[x.table_id] = busyMap[x.table_id] || { busy: true, n: [], sum: 0 }; b.n.push(x.ticket_no); b.sum += x.total; });
+      Object.values(busyMap).forEach(b => { b.sub = money(b.sum); b.info = `${b.n.join('、')} 號・${money(b.sum)}`; });
+      if (!fAreas.find(x => x.id === fArea)) fArea = pickTable ? pickTable.area_id : (fAreas[0] && fAreas[0].id);
+      drawPick(); show('tblMask', true);
+    }
+    function drawPick() {
+      F('tblAreas').innerHTML = fAreas.length > 1 ? fAreas.map(x => `<button class="tab ${x.id === fArea ? 'active' : ''}" data-fa="${x.id}">${esc(x.name)}</button>`).join('') : '';
+      Floor.draw(F('tblFloor'), fTables.filter(t => t.area_id === fArea), { selected: pickTable && pickTable.id, state: busyMap });
+    }
+    F('tblAreas').addEventListener('click', e => { const b = e.target.closest('[data-fa]'); if (!b) return; fArea = Number(b.dataset.fa); drawPick(); });
+    F('tblFloor').addEventListener('click', e => {
+      const g = e.target.closest('.tb'); if (!g) return;
+      const t = fTables.find(x => x.id === Number(g.dataset.t));
+      if (busyMap[t.id] && !confirm(`${t.label} 還有未結帳的單（${busyMap[t.id].info}），還是要開新單？\n要加點請到「未結帳」點那張單。`)) return;
+      pickTable = t; show('tblMask', false); renderCart();
+    });
+    F('tablePick').onclick = openTablePick;
+    F('tblNone').onclick = () => { pickTable = null; show('tblMask', false); renderCart(); };
+    F('tblCancel').onclick = () => show('tblMask', false);
+
     F('sendBtn').onclick = () => send(false);
     F('sendPayBtn').onclick = () => send(true);
     F('sentOk').onclick = () => show('sentMask', false);

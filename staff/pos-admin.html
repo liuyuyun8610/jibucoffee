@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>收銀設定 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 收銀設定（2026-12-05）：商品分類、品項價格、上下架、加價選項。改完自動存（離開欄位即存） */
+    .pa { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
+    .cat { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--ink-soft); }
+    .cat:hover { background: var(--bg-soft); }
+    .cat.on { background: rgba(139,111,71,.1); color: var(--accent-deep); font-weight: 500; }
+    .cat .n { margin-left: auto; font-size: 12px; color: var(--ink-faint); }
+    .cat.off { opacity: .5; }
+    .prow { display: grid; grid-template-columns: 1fr 110px 74px 64px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .prow.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
+    .prow.off .input { color: var(--ink-faint); }
+    .prow .input { padding: 7px 9px; }
+    .mv { display: flex; gap: 2px; }
+    .mv button, .x { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink-soft); cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+    .mv button:hover, .x:hover { background: var(--bg-soft); }
+    .sw { position: relative; width: 40px; height: 22px; border-radius: 999px; background: var(--line); border: 0; cursor: pointer; transition: background .15s; }
+    .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    .sw.on { background: var(--ok); }
+    .sw.on::after { left: 21px; }
+    .mrow { display: grid; grid-template-columns: 110px 1fr 90px 1.4fr 48px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .mrow.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
+    .mrow .input { padding: 7px 9px; }
+    .mrow .mtag { margin: 0 4px 4px 0; }
+    .saved { font-size: 12px; color: var(--ink-faint); }
+    @media (max-width: 800px) { .pa { grid-template-columns: 1fr; } .mrow { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>收銀設定</small></div>
+    <div class="right">
+      <span class="saved" id="saved"></span>
+      <a href="tables.html" class="who">桌位管理</a>
+      <a href="pos.html" class="who">收銀</a>
+      <a href="manage.html" class="who">返回後台</a>
+    </div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1100px">
+    <div class="tabs" id="secTabs">
+      <button class="tab active" data-s="prod">商品</button>
+      <button class="tab" data-s="mods">加價選項</button>
+    </div>
+
+    <!-- 商品 -->
+    <div id="sProd">
+      <div class="pa">
+        <div class="card">
+          <h2 class="card-h" style="margin-bottom:8px">分類</h2>
+          <div id="cats"></div>
+          <button class="btn btn-ghost btn-sm" id="addCat" style="margin-top:8px">＋ 新增分類</button>
+        </div>
+        <div class="card">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap">
+            <input class="input" id="catName" style="max-width:220px; font-weight:600" />
+            <button class="sw" id="catOn" aria-label="分類上架"></button><span class="faint" id="catOnTxt"></span>
+            <span style="flex:1"></span>
+            <button class="btn btn-ghost btn-sm" id="catUp">分類上移</button>
+            <button class="btn btn-ghost btn-sm" id="catDown">分類下移</button>
+          </div>
+          <div class="prow head"><span>品名</span><span>價格（空白＝時價）</span><span>上架</span><span>排序</span><span></span></div>
+          <div id="prods"></div>
+          <button class="btn btn-primary btn-sm" id="addProd" style="margin-top:12px">＋ 新增品項</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 加價選項 -->
+    <div id="sMods" style="display:none">
+      <div class="card">
+        <p class="faint" style="margin-top:0">結帳點品項時可以選的加價或註記。「同一組」只能選一個（例：熱／冰）。適用分類沒勾＝全部品項都能選。</p>
+        <div class="mrow head"><span>組別</span><span>名稱</span><span>加價</span><span>適用分類</span><span>啟用</span><span></span></div>
+        <div id="mods"></div>
+        <button class="btn btn-primary btn-sm" id="addMod" style="margin-top:12px">＋ 新增選項</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    if (!auth.staff.can_pos) { location.replace(auth.staff.role === 'owner' ? 'manage.html' : 'me.html'); return; }   // 收銀測試期只開給 can_pos 帳號
+    const F = id => document.getElementById(id);
+    const flash = (m = '已儲存') => { F('saved').textContent = m; clearTimeout(flash.t); flash.t = setTimeout(() => F('saved').textContent = '', 1800); };
+    const GROUPS = { temp: '溫度', milk: '奶', extra: '加點', sugar: '甜度', ice: '冰量' };
+    let cats = [], prods = [], mods = [], catId = null;
+
+    async function load() {
+      const [c, p, m] = await Promise.all([
+        sb.from('pos_categories').select('*').order('sort_order').order('id'),
+        sb.from('pos_products').select('*').order('sort_order').order('id'),
+        sb.from('pos_modifiers').select('*').order('sort_order').order('id'),
+      ]);
+      const err = c.error || p.error || m.error; if (err) { toast(err.message, 'error'); return; }
+      cats = c.data; prods = p.data; mods = m.data;
+      if (!cats.find(x => x.id === catId)) catId = cats[0] && cats[0].id;
+    }
+    async function save(table, id, patch, obj) {
+      const { error } = await sb.from(table).update(patch).eq('id', id);
+      if (error) { toast(error.message, 'error'); return false; }
+      if (obj) Object.assign(obj, patch); flash(); return true;
+    }
+    // 交換排序：把整組重新編號後寫回
+    async function reorder(table, list, idx, dir) {
+      const j = idx + dir; if (j < 0 || j >= list.length) return;
+      [list[idx], list[j]] = [list[j], list[idx]];
+      const rows = list.map((x, k) => ({ id: x.id, sort: (k + 1) * 10 }));
+      for (const r of rows) { const { error } = await sb.from(table).update({ sort_order: r.sort }).eq('id', r.id); if (error) return toast(error.message, 'error'); }
+      list.forEach((x, k) => x.sort_order = (k + 1) * 10); flash();
+    }
+
+    // ── 分類與品項 ──
+    const inCat = () => prods.filter(p => p.category_id === catId).sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    function renderProd() {
+      F('cats').innerHTML = cats.map(c => `<div class="cat ${c.id === catId ? 'on' : ''} ${c.is_active ? '' : 'off'}" data-c="${c.id}">${esc(c.name)}<span class="n">${prods.filter(p => p.category_id === c.id && p.is_active).length}</span></div>`).join('');
+      const c = cats.find(x => x.id === catId);
+      if (!c) { F('prods').innerHTML = '<p class="faint">先新增一個分類。</p>'; return; }
+      F('catName').value = c.name; F('catOn').classList.toggle('on', c.is_active); F('catOnTxt').textContent = c.is_active ? '收銀看得到' : '已隱藏';
+      const list = inCat();
+      F('prods').innerHTML = list.map((p, k) => `<div class="prow ${p.is_active ? '' : 'off'}" data-p="${p.id}">
+          <input class="input" data-f="name" value="${esc(p.name)}" />
+          <input class="input" data-f="price" type="number" inputmode="numeric" min="0" value="${p.price == null ? '' : p.price}" placeholder="時價" />
+          <button class="sw ${p.is_active ? 'on' : ''}" data-act="on" aria-label="上架"></button>
+          <span class="mv"><button data-act="up" aria-label="上移">↑</button><button data-act="down" aria-label="下移">↓</button></span>
+          <span></span>
+        </div>`).join('') || '<p class="faint">這個分類還沒有品項。</p>';
+    }
+    F('cats').addEventListener('click', e => { const r = e.target.closest('[data-c]'); if (!r) return; catId = Number(r.dataset.c); renderProd(); });
+    F('catName').addEventListener('change', async e => { const v = e.target.value.trim(), c = cats.find(x => x.id === catId); if (!v) return renderProd(); if (await save('pos_categories', c.id, { name: v }, c)) renderProd(); });
+    F('catOn').onclick = async () => { const c = cats.find(x => x.id === catId); if (await save('pos_categories', c.id, { is_active: !c.is_active }, c)) renderProd(); };
+    F('catUp').onclick = async () => { const i = cats.findIndex(x => x.id === catId); await reorder('pos_categories', cats, i, -1); renderProd(); };
+    F('catDown').onclick = async () => { const i = cats.findIndex(x => x.id === catId); await reorder('pos_categories', cats, i, 1); renderProd(); };
+    F('addCat').onclick = async () => {
+      const name = prompt('分類名稱（例：咖啡酒、咖啡豆零售）'); if (!name || !name.trim()) return;
+      const { data, error } = await sb.from('pos_categories').insert({ name: name.trim(), key: 'c' + Date.now().toString(36), sort_order: (cats.length + 1) * 10 }).select().single();
+      if (error) return toast(error.message, 'error');
+      cats.push(data); catId = data.id; renderProd(); flash();
+    };
+    F('prods').addEventListener('change', async e => {
+      const row = e.target.closest('[data-p]'), f = e.target.dataset.f; if (!row || !f) return;
+      const p = prods.find(x => x.id === Number(row.dataset.p));
+      if (f === 'name') { const v = e.target.value.trim(); if (!v) { e.target.value = p.name; return; } await save('pos_products', p.id, { name: v }, p); }
+      if (f === 'price') { const raw = e.target.value.trim(), v = raw === '' ? null : Math.round(Number(raw)); if (v != null && !(v >= 0)) { e.target.value = p.price ?? ''; return; } await save('pos_products', p.id, { price: v }, p); }
+    });
+    F('prods').addEventListener('click', async e => {
+      const b = e.target.closest('[data-act]'), row = e.target.closest('[data-p]'); if (!b || !row) return;
+      const p = prods.find(x => x.id === Number(row.dataset.p)), list = inCat(), i = list.indexOf(p);
+      if (b.dataset.act === 'on') await save('pos_products', p.id, { is_active: !p.is_active }, p);
+      if (b.dataset.act === 'up') await reorder('pos_products', list, i, -1);
+      if (b.dataset.act === 'down') await reorder('pos_products', list, i, 1);
+      renderProd();
+    });
+    F('addProd').onclick = async () => {
+      if (!catId) return toast('先新增一個分類', 'error');
+      const list = inCat(); let n = 1; while (list.some(p => p.name === '新品項' + (n > 1 ? n : ''))) n++;
+      const { data, error } = await sb.from('pos_products').insert({ category_id: catId, name: '新品項' + (n > 1 ? n : ''), price: null, sort_order: (list.length + 1) * 10 }).select().single();
+      if (error) return toast(error.message, 'error');
+      prods.push(data); renderProd(); flash();
+      const inp = F('prods').querySelector(`[data-p="${data.id}"] [data-f="name"]`); inp.focus(); inp.select();
+    };
+
+    // ── 加價選項 ──
+    function renderMods() {
+      F('mods').innerHTML = mods.map(m => `<div class="mrow" data-m="${m.id}">
+          <select class="input" data-f="group_key">${Object.entries(GROUPS).map(([k, n]) => `<option value="${k}" ${m.group_key === k ? 'selected' : ''}>${n}</option>`).join('')}${GROUPS[m.group_key] ? '' : `<option value="${esc(m.group_key)}" selected>${esc(m.group_key)}</option>`}</select>
+          <input class="input" data-f="name" value="${esc(m.name)}" />
+          <input class="input" data-f="price" type="number" inputmode="numeric" min="0" value="${m.price}" />
+          <div>${cats.filter(c => c.is_active).map(c => `<span class="mtag ${(m.applies_to || []).includes(c.key) ? 'on' : ''}" data-ck="${esc(c.key)}">${esc(c.name)}</span>`).join('')}</div>
+          <button class="sw ${m.is_active ? 'on' : ''}" data-act="on" aria-label="啟用"></button>
+          <span></span>
+        </div>`).join('') || '<p class="faint">還沒有加價選項。</p>';
+    }
+    F('mods').addEventListener('change', async e => {
+      const row = e.target.closest('[data-m]'), f = e.target.dataset.f; if (!row || !f) return;
+      const m = mods.find(x => x.id === Number(row.dataset.m));
+      if (f === 'name') { const v = e.target.value.trim(); if (!v) { e.target.value = m.name; return; } await save('pos_modifiers', m.id, { name: v }, m); }
+      if (f === 'price') { const v = Math.round(Number(e.target.value)); if (!(v >= 0)) { e.target.value = m.price; return; } await save('pos_modifiers', m.id, { price: v }, m); }
+      if (f === 'group_key') await save('pos_modifiers', m.id, { group_key: e.target.value }, m);
+    });
+    F('mods').addEventListener('click', async e => {
+      const row = e.target.closest('[data-m]'); if (!row) return;
+      const m = mods.find(x => x.id === Number(row.dataset.m));
+      const t = e.target.closest('[data-ck]');
+      if (t) { const set = new Set(m.applies_to || []); set.has(t.dataset.ck) ? set.delete(t.dataset.ck) : set.add(t.dataset.ck); await save('pos_modifiers', m.id, { applies_to: set.size ? [...set] : null }, m); renderMods(); return; }
+      const b = e.target.closest('[data-act]');
+      if (b && b.dataset.act === 'on') { await save('pos_modifiers', m.id, { is_active: !m.is_active }, m); renderMods(); }
+    });
+    F('addMod').onclick = async () => {
+      const name = prompt('選項名稱（例：半糖、加珍珠）'); if (!name || !name.trim()) return;
+      const { data, error } = await sb.from('pos_modifiers').insert({ group_key: 'extra', name: name.trim(), price: 0, sort_order: (mods.length + 1) * 10 }).select().single();
+      if (error) return toast(error.message, 'error');
+      mods.push(data); renderMods(); flash();
+    };
+
+    // ── 切換 ──
+    F('secTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-s]'); if (!b) return;
+      [...F('secTabs').children].forEach(x => x.classList.toggle('active', x === b));
+      F('sProd').style.display = b.dataset.s === 'prod' ? '' : 'none';
+      F('sMods').style.display = b.dataset.s === 'mods' ? '' : 'none';
+      if (b.dataset.s === 'mods') renderMods();
+    });
+
+    await load(); renderProd();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
