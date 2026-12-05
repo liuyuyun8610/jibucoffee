@@ -10,8 +10,25 @@
     /* 收銀（自建 POS，2026-12-05）。後結帳：點餐 → 送單（未結帳）→ 可加點 → 客人要走時結帳。
        iPad 橫向為主：左邊這一單、右邊品項。樣式沿用員工系統 */
     body { overflow: hidden; }
+    /* 左側直立功能列 */
+    .shell { display: grid; grid-template-columns: 88px 1fr; height: 100dvh; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+    .main { min-width: 0; height: 100%; overflow: hidden; }
+    .side { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 12px 8px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-right: 1px solid var(--line); }
+    .side-logo { width: 60px; height: auto; margin: 2px auto 12px; display: block; }
+    .side-gap { flex: 1; }
+    .sb { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 9px; border: 0; border-radius: 12px; background: none; color: var(--ink-soft); cursor: pointer; font-family: 'Noto Sans TC', var(--f-sans); font-weight: 500; font-size: 12px; letter-spacing: .02em; line-height: 1.2; }
+    .sb .ico { width: 26px; height: 26px; vertical-align: 0; stroke-width: 1.7; }
+    .sb:hover { background: var(--bg-soft); }
+    .sb.active { background: #C7C0BB; color: #3b3029; }
+    .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
+    #app, #vSettings { height: 100%; }
+    .set-tabs { display: flex; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: #fff; }
+    .set-tabs button { padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink-soft); font-family: var(--f-sans); font-size: 14px; cursor: pointer; }
+    .set-tabs button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; }
+    .set-frame { display: block; width: 100%; height: calc(100% - 63px); border: 0; background: var(--bg); }
     /* 12/06 使用者指定：這一單在左、菜單在右（同原系統習慣） */
-    .pos { display: grid; grid-template-columns: 360px 1fr; height: calc(100dvh - 57px - env(safe-area-inset-top)); }
+    .pos { display: grid; grid-template-columns: 360px 1fr; height: 100%; }
     .pos-left { display: flex; flex-direction: column; min-width: 0; order: 2; }
     .cats { flex: none; padding: 12px 18px 0; }
     .cats .tabs { margin-bottom: 0; }
@@ -66,7 +83,7 @@
     .done-no { font-family: var(--f-serif); font-size: 64px; font-weight: 700; color: var(--accent-deep); text-align: center; line-height: 1.1; margin: 6px 0 4px; }
 
     /* 未結帳、今日訂單 */
-    .pane { height: calc(100dvh - 57px - env(safe-area-inset-top)); overflow-y: auto; }
+    .pane { height: 100%; overflow-y: auto; }
     .open-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     .ocard { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; text-align: left; font-family: var(--f-sans); display: flex; flex-direction: column; gap: 6px; }
     .ocard:hover { background: var(--bg-soft); }
@@ -128,19 +145,19 @@
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="brand">一坨咖啡 <small>收銀</small></div>
-    <div class="right">
-      <div class="tabs" style="margin:0; border:0" id="viewTabs">
-        <button class="tab active" data-v="pos">點餐</button>
-        <button class="tab" data-v="open">未結帳<span class="badge-n hidden" id="openN"></span></button>
-        <button class="tab" data-v="wait">候位<span class="badge-n hidden" id="waitN"></span></button>
-        <button class="tab" data-v="orders">今日訂單</button>
-      </div>
-      <button class="who" id="posOut" style="background:none;border:0;cursor:pointer;font:inherit">登出</button>
-    </div>
-  </div>
-
+  <div class="shell">
+  <!-- 12/06 使用者指定：功能列改成最左側直立 bar，SVG 圖示＋下方中文（Noto Sans TC Medium） -->
+  <nav class="side" id="viewTabs" aria-label="收銀功能">
+    <img class="side-logo" src="../logo.png" alt="一坨咖啡" />
+    <button class="sb active" data-v="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15.5z"/><path d="M16 12h1.3a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4.5c-.8 1 .8 2 0 3M12 4.5c-.8 1 .8 2 0 3"/></svg><span>點餐</span></button>
+    <button class="sb" data-v="open"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11v15l-1.9-1.2-1.9 1.2-1.7-1.2-1.7 1.2-1.9-1.2-1.9 1.2z"/><path d="M9.5 9h5M9.5 12.5h5M9.5 16h2.5"/></svg><span>未結帳</span><i class="badge-n hidden" id="openN"></i></button>
+    <button class="sb" data-v="wait"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.8" r="2.8"/><path d="M4.5 19c.5-3 2.2-4.6 4.5-4.6s4 1.6 4.5 4.6"/><circle cx="16.6" cy="9.3" r="2.3"/><path d="M15.2 14.6c2.3-.4 3.9.9 4.3 3.9"/></svg><span>候位</span><i class="badge-n hidden" id="waitN"></i></button>
+    <button class="sb" data-v="orders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 15.5v-3M12 15.5v-6.5M15.5 15.5v-4.5"/></svg><span>今日訂單</span></button>
+    <div class="side-gap"></div>
+    <button class="sb" data-v="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M17.5 7.5h2M4.5 12h2M10.5 12h9M4.5 16.5h10M18.5 16.5h1"/><circle cx="15" cy="7.5" r="2.2"/><circle cx="8.3" cy="12" r="2.2"/><circle cx="16.6" cy="16.5" r="2.2"/></svg><span>設定</span></button>
+    <button class="sb" id="posOut"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 5H7.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6"/><path d="M10.5 12h9M16.5 9l3 3-3 3"/></svg><span>登出</span></button>
+  </nav>
+  <main class="main">
   <div id="app" style="opacity:0">
     <!-- 點餐 -->
     <div class="pos" id="vPos">
@@ -211,6 +228,17 @@
     </div>
   </div>
 
+  <!-- 設定（座位區與桌位、商品、加價選項、出單機），內嵌既有設定頁 -->
+  <div class="pane" id="vSettings" style="display:none">
+    <div class="set-tabs" id="setTabs">
+      <button class="on" data-s="tables.html">座位區與桌位</button>
+      <button data-s="pos-admin.html">商品・加價選項・出單機</button>
+    </div>
+    <iframe class="set-frame" id="setFrame" title="設定"></iframe>
+  </div>
+  </main>
+  </div>
+
   <!-- 品項選項 -->
   <div class="modal-mask" id="optMask">
     <div class="modal">
@@ -275,7 +303,7 @@
         <h3 class="modal-h">結帳 <span class="faint" id="payWho"></span></h3>
         <div class="sum"><span class="k">應收</span><span class="v" id="payTotal"></span></div>
         <div class="seg2" id="paySeg">
-          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="ubereats">Uber Eats</button><button data-p="transfer">轉帳</button>
+          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="transfer">轉帳</button>
         </div>
         <div id="cashBox">
           <label class="label">收現</label>
@@ -285,9 +313,8 @@
         </div>
         <div id="lpBox" style="display:none">
           <button class="pay-btn" id="lpScan" type="button">掃客人的 LINE Pay 付款碼</button>
-          <input class="input" id="lpKey" inputmode="numeric" autocomplete="off" placeholder="或用掃描槍掃／輸入付款碼下方的數字" style="margin-top:8px" />
-          <p class="faint" id="lpMsg" style="margin:8px 0 6px; min-height:18px"></p>
-          <button type="button" class="sub-btn" id="lpManual" style="margin:0 0 14px">客人已用店內原本的方式付款，只記錄</button>
+          <input class="input" id="lpKey" inputmode="numeric" autocomplete="off" placeholder="相機掃不到時，手動輸入付款碼下方的數字" style="margin-top:8px" />
+          <p class="faint" id="lpMsg" style="margin:8px 0 14px; min-height:18px"></p>
         </div>
         <p class="faint" id="nonCashHint" style="display:none; margin:0 0 14px">確認客人已經付款完成再按「完成」。</p>
         <div class="field" id="carrierBox">
@@ -631,9 +658,9 @@
       if (code.length < 12) { F('lpMsg').textContent = '付款碼不完整，請重新掃描'; return; }
       const car = carrierVal(); if (car === false) return;
       if (lpBusy) return; lpBusy = true;
-      F('lpScan').disabled = true; F('lpManual').disabled = true; F('lpMsg').style.color = ''; F('lpMsg').textContent = `向 LINE Pay 請款 ${money(payOrder.total)} 中…（最久約 40 秒，請勿關閉）`;
+      F('lpScan').disabled = true; F('lpMsg').style.color = ''; F('lpMsg').textContent = `向 LINE Pay 請款 ${money(payOrder.total)} 中…（最久約 40 秒，請勿關閉）`;
       const { data, error } = await sb.functions.invoke('linepay-pay', { body: { order_id: payOrder.id, one_time_key: code, client_uuid: payId, carrier: car } });
-      lpBusy = false; F('lpScan').disabled = false; F('lpManual').disabled = false; F('lpKey').value = '';
+      lpBusy = false; F('lpScan').disabled = false; F('lpKey').value = '';
       if (error) {
         let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {}
         F('lpMsg').style.color = 'var(--danger)'; F('lpMsg').textContent = msg; return;
@@ -642,7 +669,7 @@
     }
     F('lpScan').onclick = async () => { const v = await scanCode('掃客人的 LINE Pay 付款碼'); if (v) lpCharge(v); };
     F('lpKey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lpCharge(F('lpKey').value); } });
-    F('lpManual').onclick = () => { if (!confirm('確認客人已經用店內原本的 LINE Pay 付款完成？這裡只記錄，不會向 LINE Pay 請款。')) return; F('payOk').onclick(); };
+
     F('doneOk').onclick = () => show('payMask', false);
 
     // ── 原因輸入 ──
@@ -760,11 +787,15 @@
       F('vOpen').style.display = v === 'open' ? '' : 'none';
       F('vOrders').style.display = v === 'orders' ? '' : 'none';
       F('vWait').style.display = v === 'wait' ? '' : 'none';
+      F('vSettings').style.display = v === 'settings' ? '' : 'none';
+      F('app').style.display = v === 'settings' ? 'none' : '';
+      if (v === 'settings' && !F('setFrame').src) F('setFrame').src = 'tables.html?embed=1';
       if (v === 'wait') loadWait();
       if (v === 'open') loadOpen();
       if (v === 'orders') loadOrders();
     }
     F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) switchView(b.dataset.v); });
+    F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + '?embed=1'; });
 
     // ── 出單 ──
     let printers = [];

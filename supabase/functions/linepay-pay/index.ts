@@ -57,7 +57,7 @@ async function lpCall(method: 'GET' | 'POST', path: string, body: unknown, timeo
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    if (!Deno.env.get('LINEPAY_CHANNEL_ID') || !Deno.env.get('LINEPAY_CHANNEL_SECRET')) return json({ error: 'LINE Pay 還沒設定好（缺 Channel ID／Secret），先用「只記錄」' }, 400);
+    if (!Deno.env.get('LINEPAY_CHANNEL_ID') || !Deno.env.get('LINEPAY_CHANNEL_SECRET')) return json({ error: 'LINE Pay 還沒設定好（缺 Channel ID／Secret）' }, 400);
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { autoRefreshToken: false, persistSession: false } });
     const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
     if (!token) return json({ error: '未授權' }, 401);
@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
     if (timedOut || res?.returnCode === '1145') {
       const chk = await lpCall('GET', `/v4/payments/orders/${encodeURIComponent(lpOrder)}/check`, null, 25000).catch(() => null);
       if (chk?.returnCode === '0000' && chk.info?.status === 'COMPLETE') res = chk;
-      else return json({ error: 'LINE Pay 沒有回應，不確定有沒有扣款。請客人看 LINE Pay 交易紀錄，有扣款就用「只記錄」結帳', lp_order: lpOrder }, 504);
+      else return json({ error: 'LINE Pay 沒有回應，不確定有沒有扣款。請客人看 LINE Pay 交易紀錄，有扣款請截圖給老闆處理', lp_order: lpOrder }, 504);
     }
     if (res?.returnCode !== '0000') {
       const c = String(res?.returnCode || '');
