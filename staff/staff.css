@@ -34,6 +34,9 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
 /* ── 頂部列 ───────────────────────────────────────── */
+/* iOS 的按鈕預設字是系統藍：沒指定顏色的按鈕一律用 #615C5A（2026-12-06 使用者指定）*/
+button { color: #615C5A; }
+
 .topbar {
   position: sticky; top: 0; z-index: 30;
   display: flex; align-items: center; justify-content: space-between;
