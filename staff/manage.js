@@ -16,7 +16,48 @@
     if (tab === 'people') h = `people${sub && sub !== 'hr' ? ':' + sub : ''}`;
     else if (tab === 'finance') h = `finance${sub && sub !== 'ledger' ? ':' + sub : ''}`;
     if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
+    renderNav();
   }
+
+  /* 後台導覽（2026-12-05）：主分類 → 功能。type: pane＝本頁分頁、sub＝人事子分頁、fsub＝財務子分頁、link＝另開頁面 */
+  const ARROW = '<svg class="nav-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5"/></svg>';
+  const NAV = {
+    people: [['sub', 'hr', '員工資料'], ['sub', 'payroll', '薪資'], ['sub', 'attend', '出勤'], ['sub', 'shifts', '班表'], ['sub', 'reviews', '打卡審核'], ['sub', 'announce', '公告']],
+    finance: [['fsub', 'ledger', '帳本'], ['fsub', 'handover', '大交班'], ['fsub', 'reports', '財務報表'], ['pane', 'pnl', '損益預測'], ['fsub', 'finset', '財務設定'], ['link', 'sales.html', '營業報表', 'pos']],
+    stock: [['pane', 'inventory', '叫貨管理'], ['link', 'stock.html', '庫存量', 'pos']],
+    store: [['pane', 'journal', '工作日誌'], ['pane', 'maintenance', '維運紀錄'], ['pane', 'insights', '智慧分析'], ['link', 'recipes.html', '菜單'], ['link', 'pos-admin.html', '收銀設定', 'pos'], ['link', 'tables.html', '桌位管理', 'pos']],
+  };
+  const GROUP_OF = { people: 'people', finance: 'finance', pnl: 'finance', inventory: 'stock', journal: 'store', maintenance: 'store', insights: 'store' };
+  let navGroup = null, revCount = 0;
+  function navState() {
+    const pane = (document.querySelector('[data-pane]:not(.hidden)') || {}).dataset?.pane || 'people';
+    const sub = pane === 'people' ? currentSub() : pane === 'finance' ? curFsub : pane;
+    return { pane, sub, group: GROUP_OF[pane] || 'people' };
+  }
+  function renderNav() {
+    const st = navState(), g = navGroup || st.group, canPos = !!(ME && ME.can_pos);
+    document.querySelectorAll('.ng').forEach(b => { const on = b.dataset.g === g; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    const items = NAV[g].filter(it => it[3] !== 'pos' || canPos);
+    const inPage = items.filter(it => it[0] !== 'link'), links = items.filter(it => it[0] === 'link');
+    const isOn = it => g === st.group && ((it[0] === 'pane' && st.pane === it[1]) || (it[0] === 'sub' && st.pane === 'people' && st.sub === it[1]) || (it[0] === 'fsub' && st.pane === 'finance' && st.sub === it[1]));
+    F('navItems').innerHTML = inPage.map(it => `<button class="ni ${isOn(it) ? 'on' : ''}" data-k="${it[0]}" data-v="${it[1]}"${isOn(it) ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`).join('')
+      + (links.length ? `<span class="ni-gap"></span>` + links.map(it => `<a class="ni ni-link" href="${it[1]}">${it[2]}${ARROW}</a>`).join('') : '');
+  }
+  document.querySelectorAll('.ng').forEach(b => b.addEventListener('click', () => {
+    const g = b.dataset.g, st = navState();
+    if (g === st.group) { navGroup = null; return renderNav(); }
+    navGroup = null;
+    const first = NAV[g].find(it => it[0] !== 'link');
+    if (first[0] === 'sub') activateTab('people', first[1]);
+    else if (first[0] === 'fsub') activateTab('finance', first[1]);
+    else activateTab(first[1]);
+  }));
+  document.getElementById('navItems').addEventListener('click', e => {
+    const b = e.target.closest('button.ni'); if (!b) return;
+    if (b.dataset.k === 'sub') activateTab('people', b.dataset.v);
+    else if (b.dataset.k === 'fsub') activateTab('finance', b.dataset.v);
+    else activateTab(b.dataset.v);
+  });
   function currentSub() {
     const a = document.querySelector('.subtab.active');
     return a ? a.dataset.sub : 'hr';
@@ -67,7 +108,8 @@
     if (!auth) return;
     ME = auth.staff;
     // 收銀設定、桌位管理：測試期只給 can_pos 帳號（db/58）
-    if (ME.can_pos) ['tabSales', 'tabStock', 'tabPosAdmin', 'tabTables'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('hidden'); });
+    if (ME.can_pos) { const el = document.getElementById('toPos'); if (el) el.classList.remove('hidden'); }
+    renderNav();
     F('who').textContent = ME.name;
     F('app').style.opacity = 1;
     const { data: cats } = await sb.from('payroll_categories').select('*').order('created_at');
@@ -1821,9 +1863,7 @@
 
   async function refreshReviewBadge() {
     const { count } = await sb.from('attendance_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-    const b = F('revBadge');
-    if (count) { b.textContent = count; b.className = 'badge badge-ded'; b.style.marginLeft = '6px'; }
-    else { b.textContent = ''; b.className = ''; }
+    revCount = count || 0; renderNav();   // 數字顯示在導覽「打卡審核」旁
   }
 
   async function loadReviews() {
