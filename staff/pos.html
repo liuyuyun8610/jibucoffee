@@ -144,7 +144,7 @@
         <h3 class="modal-h">結帳 <span class="faint" id="payDine"></span></h3>
         <div class="sum"><span class="k">應收</span><span class="v" id="payTotal"></span></div>
         <div class="seg2" id="paySeg">
-          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="transfer">轉帳</button>
+          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="ubereats">Uber Eats</button><button data-p="transfer">轉帳</button>
         </div>
         <div id="cashBox">
           <label class="label">收現</label>
@@ -190,29 +190,29 @@
     const me = auth.staff, canVoid = me.role === 'owner' || me.can_daily_close;
     const F = id => document.getElementById(id);
     const money = n => '$' + Number(n || 0).toLocaleString('en-US');
-    const PAY = { cash: '現金', linepay: 'LINE Pay', transfer: '轉帳' };
+    const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' };
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 
     // ── 資料 ──
     const [{ data: cats }, { data: items }, { data: mods, error: modErr }] = await Promise.all([
-      sb.from('menu_categories').select('id,key,name_zh').eq('is_active', true).order('sort_order'),
-      sb.from('menu_items').select('id,category_id,name_zh,price,note').eq('is_active', true).order('sort_order'),
+      sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
+      sb.from('pos_products').select('id,category_id,name,price').eq('is_active', true).order('sort_order'),
       sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
     ]);
     if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = '<p class="muted">收銀資料表還沒建立（db/57_pos.sql 尚未執行）。</p>'; return; }
-    const priceOf = it => /^\s*\d+\s*$/.test(it.price || '') ? Number(it.price) : null;   // null＝時價
+    const priceOf = it => it.price == null ? null : Number(it.price);   // null＝時價
     const catKey = Object.fromEntries(cats.map(c => [c.id, c.key]));
     const modsFor = it => (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
     let curCat = cats[0] && cats[0].id;
 
     // ── 左：分類與品項 ──
     function renderCats() {
-      F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name_zh)}</button>`).join('');
+      F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name)}</button>`).join('');
     }
     function renderItems() {
       F('items').innerHTML = items.filter(i => i.category_id === curCat).map(i => {
         const p = priceOf(i);
-        return `<button class="item" data-i="${i.id}"><span class="nm">${esc(i.name_zh)}</span><span class="pr ${p == null ? 'free' : ''}">${p == null ? '時價' : money(p)}</span></button>`;
+        return `<button class="item" data-i="${i.id}"><span class="nm">${esc(i.name)}</span><span class="pr ${p == null ? 'free' : ''}">${p == null ? '時價' : money(p)}</span></button>`;
       }).join('') || '<p class="faint">這個分類沒有品項。</p>';
     }
     F('catTabs').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; curCat = Number(b.dataset.c); renderCats(); renderItems(); });
@@ -251,12 +251,12 @@
       // 沒有選項、不是時價、不是修改 → 直接加
       if (!ms.length && p != null && !old) { addLine(it, [], '', p); return; }
       optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : []);
-      F('optTitle').textContent = it.name_zh + (p != null ? '　' + money(p) : '');
+      F('optTitle').textContent = it.name + (p != null ? '　' + money(p) : '');
       const groups = {}; ms.forEach(m => (groups[m.group_key] = groups[m.group_key] || []).push(m));
       const GN = { temp: '溫度', milk: '奶', extra: '加點' };
       F('optBody').innerHTML = (p == null ? `<div class="field"><label class="label">價格（時價）</label><input class="input" id="optPrice" type="number" inputmode="numeric" min="1" value="${old ? old.price : ''}" /></div>` : '')
         + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${m.price ? ' +' + m.price : ''}</span>`).join('')}</div>`).join('')
-        + (it.note ? `<p class="faint" style="margin-top:-4px">${esc(it.note)}</p>` : '');
+
       F('optNote').value = old ? old.note : '';
       F('optOk').textContent = old ? '更新' : '加入';
       F('optMask').classList.add('show');
@@ -280,7 +280,7 @@
     function addLine(it, ms, note, price) {
       const key = it.id + '|' + ms.map(m => m.id).sort().join(',') + '|' + note + '|' + price;
       const same = cart.find(l => l.key === key);
-      if (same) same.qty++; else cart.push({ key, id: it.id, name: it.name_zh, price, mods: ms, note, qty: 1 });
+      if (same) same.qty++; else cart.push({ key, id: it.id, name: it.name, price, mods: ms, note, qty: 1 });
       renderCart();
     }
 
@@ -316,7 +316,7 @@
       const { data, error } = await sb.rpc('pos_create_order', {
         p_client: clientId, p_pay: pay, p_dine: dine,
         p_cash: pay === 'cash' ? Number(F('cashIn').value) : null,
-        p_items: cart.map(l => ({ menu_item_id: l.id, qty: l.qty, mod_ids: l.mods.map(m => m.id), note: l.note, price: priceOf(items.find(i => i.id === l.id)) == null ? l.price : null })),
+        p_items: cart.map(l => ({ product_id: l.id, qty: l.qty, mod_ids: l.mods.map(m => m.id), note: l.note, price: priceOf(items.find(i => i.id === l.id)) == null ? l.price : null })),
       });
       paying = false; F('payOk').textContent = '完成'; F('payOk').disabled = false;
       if (error) return toast('沒有成立：' + error.message + '（可以再按一次，不會重複）', 'error');
@@ -338,7 +338,7 @@
       const ok = os.filter(o => o.status === 'paid');
       const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
       F('oStats').innerHTML = [['營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
-        ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['轉帳', money(sum('transfer'))], ['作廢', os.length - ok.length]]
+        ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['Uber Eats', money(sum('ubereats'))], ['轉帳', money(sum('transfer'))], ['作廢', os.length - ok.length]]
         .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
       F('oList').innerHTML = os.length ? os.map(o => `
         <div class="o-row ${o.status === 'void' ? 'void' : ''}">

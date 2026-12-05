@@ -5,6 +5,7 @@
 --   ・訂單不刪除，只能作廢（留作廢人／時間／原因）
 --   ・client_uuid 防重送：同一次結帳按兩下只會成立一筆
 --   ・第一階段 LINE Pay 只是「記錄已收款」（店內既有方式收），尚未串 LINE Pay API；發票仍由 iCHEF 開
+-- 付款方式：現金、LINE Pay、Uber Eats、轉帳（iCHEF 現有三種＋轉帳）。
 -- 需先跑過 db/08（menu）、db/12（staff、is_owner）、db/24（is_daily_closer）。可重複執行。
 
 -- 在職員工（任何職位）
@@ -18,6 +19,35 @@ create or replace function public.menu_price_int(p text)
 returns int language sql immutable as $$
   select case when p ~ '^\s*\d+\s*$' then trim(p)::int else null end
 $$;
+
+-- 0) 收銀商品：自己一份，不直接用官網菜單（iCHEF 的分類比官網多：咖啡酒、零售、咖啡豆…）。
+--    先從官網菜單匯入，之後用 iCHEF 商品報表補齊。price 為 null＝時價（結帳時手填）。
+create table if not exists public.pos_categories (
+  id          serial primary key,
+  key         text not null unique,          -- 對應加價選項 applies_to
+  name        text not null,
+  sort_order  int  not null default 0,
+  is_active   boolean not null default true
+);
+create table if not exists public.pos_products (
+  id           serial primary key,
+  category_id  int  not null references public.pos_categories(id),
+  name         text not null,
+  price        int  check (price is null or price >= 0),
+  menu_item_id bigint,                         -- 對應官網菜單（可空）
+  sort_order   int  not null default 0,
+  is_active    boolean not null default true,
+  created_at   timestamptz not null default now(),
+  unique (category_id, name)
+);
+insert into public.pos_categories (key, name, sort_order)
+select key, name_zh, sort_order from public.menu_categories where is_active
+on conflict (key) do nothing;
+insert into public.pos_products (category_id, name, price, menu_item_id, sort_order)
+select pc.id, i.name_zh, public.menu_price_int(i.price), i.id, i.sort_order
+  from public.menu_items i join public.menu_categories c on c.id = i.category_id join public.pos_categories pc on pc.key = c.key
+ where i.is_active
+on conflict (category_id, name) do nothing;
 
 -- 1) 加價選項：溫度、換奶、加濃縮…（applies_to＝菜單分類 key，空＝全部品項）
 create table if not exists public.pos_modifiers (
@@ -47,7 +77,7 @@ create table if not exists public.pos_orders (
   subtotal      int  not null check (subtotal >= 0),
   discount      int  not null default 0 check (discount >= 0),
   total         int  not null check (total >= 0),
-  pay_method    text not null check (pay_method in ('cash','linepay','transfer')),
+  pay_method    text not null check (pay_method in ('cash','linepay','ubereats','transfer')),
   cash_received int,
   change_due    int,
   status        text not null default 'paid' check (status in ('paid','void')),
@@ -64,7 +94,7 @@ create index if not exists pos_orders_date_idx on public.pos_orders (business_da
 create table if not exists public.pos_order_items (
   id           bigserial primary key,
   order_id     uuid not null references public.pos_orders(id) on delete restrict,
-  menu_item_id bigint,                         -- 菜單改名或下架也留得住（name 是快照）
+  product_id   int,                            -- pos_products.id；改名或下架也留得住（name 是快照）
   category_key text,
   name         text not null,
   unit_price   int  not null check (unit_price >= 0),
@@ -76,11 +106,21 @@ create table if not exists public.pos_order_items (
 );
 create index if not exists pos_order_items_order_idx on public.pos_order_items (order_id);
 
+alter table public.pos_categories  enable row level security;
+alter table public.pos_products    enable row level security;
 alter table public.pos_modifiers   enable row level security;
 alter table public.pos_orders      enable row level security;
 alter table public.pos_order_items enable row level security;
 
 -- 讀：在職員工都能看（收銀、查單）；寫：只能經下方函式，或老闆管理選項
+drop policy if exists pos_categories_read on public.pos_categories;
+create policy pos_categories_read on public.pos_categories for select to authenticated using (public.is_active_staff());
+drop policy if exists pos_categories_owner on public.pos_categories;
+create policy pos_categories_owner on public.pos_categories for all to authenticated using (public.is_owner()) with check (public.is_owner());
+drop policy if exists pos_products_read on public.pos_products;
+create policy pos_products_read on public.pos_products for select to authenticated using (public.is_active_staff());
+drop policy if exists pos_products_owner on public.pos_products;
+create policy pos_products_owner on public.pos_products for all to authenticated using (public.is_owner()) with check (public.is_owner());
 drop policy if exists pos_modifiers_read  on public.pos_modifiers;
 create policy pos_modifiers_read  on public.pos_modifiers for select to authenticated using (public.is_active_staff());
 drop policy if exists pos_modifiers_owner on public.pos_modifiers;
@@ -91,7 +131,7 @@ drop policy if exists pos_order_items_read on public.pos_order_items;
 create policy pos_order_items_read on public.pos_order_items for select to authenticated using (public.is_active_staff());
 revoke insert, update, delete on public.pos_orders, public.pos_order_items from anon, authenticated;
 
--- 3) 結帳：p_items = [{menu_item_id, qty, mod_ids:[..], note, price(僅時價品項)}]
+-- 3) 結帳：p_items = [{product_id, qty, mod_ids:[..], note, price(僅時價品項)}]
 create or replace function public.pos_create_order(
   p_client uuid, p_items jsonb, p_pay text, p_dine text default '內用',
   p_cash int default null, p_discount int default 0, p_note text default null
@@ -106,15 +146,15 @@ begin
   if found then   -- 同一次結帳重送：回傳原本那筆
     return jsonb_build_object('id', v_old.id, 'ticket_no', v_old.ticket_no, 'total', v_old.total, 'change_due', v_old.change_due, 'dup', true);
   end if;
-  if p_pay not in ('cash','linepay','transfer') then raise exception '付款方式不正確'; end if;
+  if p_pay not in ('cash','linepay','ubereats','transfer') then raise exception '付款方式不正確'; end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception '訂單沒有品項'; end if;
 
   for it in select * from jsonb_array_elements(p_items) loop
-    select i.id, i.name_zh, i.price, i.is_active, c.key as cat into m
-      from public.menu_items i join public.menu_categories c on c.id = i.category_id
-     where i.id = (it->>'menu_item_id')::bigint;
+    select p.id, p.name as name_zh, p.price, p.is_active, c.key as cat into m
+      from public.pos_products p join public.pos_categories c on c.id = p.category_id
+     where p.id = (it->>'product_id')::int;
     if not found or not m.is_active then raise exception '品項不存在或已下架'; end if;
-    v_price := public.menu_price_int(m.price);
+    v_price := m.price;
     if v_price is null then   -- 時價品項（期間限定、小黑板）才接受手填價格
       v_price := nullif(it->>'price','')::int;
       if v_price is null or v_price <= 0 then raise exception '「%」是時價品項，請填價格', m.name_zh; end if;
@@ -130,7 +170,7 @@ begin
       v_mp := v_mp + md.price;
     end loop;
     v_sub := v_sub + (v_price + v_mp) * v_qty;
-    v_lines := v_lines || jsonb_build_object('menu_item_id', m.id, 'cat', m.cat, 'name', m.name_zh, 'unit_price', v_price,
+    v_lines := v_lines || jsonb_build_object('product_id', m.id, 'cat', m.cat, 'name', m.name_zh, 'unit_price', v_price,
       'mods', v_mods, 'mods_price', v_mp, 'qty', v_qty, 'note', nullif(trim(coalesce(it->>'note','')),''), 'line_total', (v_price + v_mp) * v_qty);
   end loop;
 
@@ -148,8 +188,8 @@ begin
           nullif(trim(coalesce(p_note,'')),''), auth.uid())
   returning id into v_id;
 
-  insert into public.pos_order_items (order_id, menu_item_id, category_key, name, unit_price, mods, mods_price, qty, note, line_total)
-  select v_id, (l->>'menu_item_id')::bigint, l->>'cat', l->>'name', (l->>'unit_price')::int, l->'mods', (l->>'mods_price')::int,
+  insert into public.pos_order_items (order_id, product_id, category_key, name, unit_price, mods, mods_price, qty, note, line_total)
+  select v_id, (l->>'product_id')::int, l->>'cat', l->>'name', (l->>'unit_price')::int, l->'mods', (l->>'mods_price')::int,
          (l->>'qty')::int, l->>'note', (l->>'line_total')::int
     from jsonb_array_elements(v_lines) l;
 
