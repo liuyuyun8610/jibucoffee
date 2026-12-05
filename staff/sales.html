@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>營業報表 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 營業報表（2026-12-05）：iCHEF 匯入的每日業績＋自建收銀訂單合併看整年。
+       同一天兩邊都有時以 iCHEF 為準（並行期間兩邊會重複記），沒有 iCHEF 資料的日子才用收銀。 */
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: var(--bg-soft); border-radius: 12px; padding: 14px 16px; }
+    .kpi .k { font-size: 12px; color: var(--ink-soft); }
+    .kpi .v { font-family: var(--f-serif); font-size: 24px; font-weight: 700; color: var(--accent-deep); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi .s { font-size: 12px; color: var(--ink-faint); margin-top: 2px; }
+    .chart { width: 100%; height: auto; display: block; }
+    .chart .bar { fill: #d9c7ad; transition: fill .12s; }
+    .chart .bar.cur { fill: #8b6f47; }
+    .chart .bar:hover { fill: #5c4830; }
+    .chart .ax { font: 11px 'Noto Sans TC', sans-serif; fill: #a8a299; }
+    .chart .val { font: 11px 'Noto Sans TC', sans-serif; fill: #6b665e; }
+    .chart .gl { stroke: #f0ebe0; stroke-width: 1; }
+    .chart .line { fill: none; stroke: #6b8e6b; stroke-width: 2; }
+    .chart .dot { fill: #fff; stroke: #6b8e6b; stroke-width: 2; }
+    .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-soft); margin-top: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .wk { display: grid; grid-template-columns: 34px 1fr 76px; gap: 6px 10px; align-items: center; font-size: 13px; }
+    .wk .b { height: 14px; border-radius: 4px; background: #d9c7ad; }
+    .wk .b.top { background: #8b6f47; }
+    .wk .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+    .src { font-size: 12px; color: var(--ink-faint); }
+    .tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tbl .chg.up { color: var(--ok); } .tbl .chg.dn { color: var(--danger); }
+    @media (max-width: 760px) { .kpis { grid-template-columns: 1fr 1fr; } .two { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>營業報表</small></div>
+    <div class="right">
+      <select class="input" id="yearSel" style="width:auto; padding:6px 10px"></select>
+      <a href="manage.html" class="who">返回後台</a>
+    </div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1080px">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <div class="row-between"><h2 class="card-h" style="margin:0">每月營業額與來客</h2><span class="src" id="srcNote"></span></div>
+      <svg class="chart" id="mChart"></svg>
+      <div class="legend"><span><i style="background:#d9c7ad"></i>營業額</span><span><i style="background:#6b8e6b; height:3px; vertical-align:3px"></i>來客數</span></div>
+    </div>
+
+    <div class="two">
+      <div class="card">
+        <h2 class="card-h">星期幾最好賣 <span class="faint">（平均每天營業額，不含公休）</span></h2>
+        <div class="wk" id="wk"></div>
+      </div>
+      <div class="card">
+        <h2 class="card-h">最近 30 天</h2>
+        <svg class="chart" id="dChart"></svg>
+        <p class="faint" id="dNote" style="margin:6px 0 0"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-h">每月明細</h2>
+      <div style="overflow-x:auto"><table class="tbl" id="mTbl"></table></div>
+    </div>
+
+    <div class="two" id="posBox">
+      <div class="card"><h2 class="card-h">收款方式 <span class="faint">（自建收銀）</span></h2><div id="payMix"></div></div>
+      <div class="card"><h2 class="card-h">熱賣品項 <span class="faint">（自建收銀）</span></h2><div id="topItems"></div></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc, todayStr } = JB;
+    const auth = await JB.requireAuth({ role: 'owner' }); if (!auth) return;
+    if (!auth.staff.can_pos) { location.replace('manage.html'); return; }   // 測試期只給 can_pos 帳號
+    const F = id => document.getElementById(id);
+    const money = n => '$' + Math.round(Number(n || 0)).toLocaleString('en-US');
+    const short = n => n >= 10000 ? Number((n / 10000).toFixed(n >= 100000 ? 0 : 1)) + '萬' : Math.round(n).toLocaleString('en-US');
+
+    const [ic, po] = await Promise.all([
+      sb.from('ichef_daily').select('*').order('day'),
+      sb.from('pos_orders').select('business_date,total,pay_method,pos_order_items(name,qty,line_total,voided)').eq('status', 'paid'),
+    ]);
+    if (ic.error) { toast(ic.error.message, 'error'); return; }
+    // 合併成每日：iCHEF 優先，沒 iCHEF 的日子用收銀
+    const days = {};
+    (ic.data || []).forEach(r => days[r.day] = { rev: r.revenue, guests: r.guests, src: 'ichef' });
+    const posByDay = {};
+    (po.data || []).forEach(o => { const d = posByDay[o.business_date] = posByDay[o.business_date] || { rev: 0, guests: 0 }; d.rev += o.total; d.guests += 1; });
+    Object.entries(posByDay).forEach(([d, v]) => { if (!days[d]) days[d] = { ...v, src: 'pos' }; });
+
+    const years = [...new Set(Object.keys(days).map(d => d.slice(0, 4)))].sort().reverse();
+    if (!years.length) years.push(todayStr().slice(0, 4));
+    F('yearSel').innerHTML = years.map(y => `<option>${y}</option>`).join('');
+    F('yearSel').onchange = () => render(F('yearSel').value);
+
+    function render(Y) {
+      const list = Object.entries(days).filter(([d]) => d.startsWith(Y)).sort();
+      const open = list.filter(([, v]) => v.rev > 0);
+      const rev = open.reduce((s, [, v]) => s + v.rev, 0), guests = open.reduce((s, [, v]) => s + v.guests, 0);
+      const nP = list.filter(([, v]) => v.src === 'pos').length;
+      F('srcNote').textContent = `iCHEF 匯入 ${list.length - nP} 天` + (nP ? `・自建收銀 ${nP} 天` : '');
+
+      // 月
+      const M = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, rev: 0, guests: 0, days: 0 }));
+      open.forEach(([d, v]) => { const x = M[Number(d.slice(5, 7)) - 1]; x.rev += v.rev; x.guests += v.guests; x.days++; });
+      const lastM = open.length ? Number(open[open.length - 1][0].slice(5, 7)) : 0;
+      const best = M.reduce((a, b) => b.rev > a.rev ? b : a, M[0]);
+      F('kpis').innerHTML = [
+        ['全年營業額', money(rev), `${open.length} 個營業日`],
+        ['來客數', guests.toLocaleString('en-US') + ' 人', `平均每天 ${open.length ? Math.round(guests / open.length) : 0} 人`],
+        ['客單價', money(guests ? rev / guests : 0), '營業額 ÷ 來客'],
+        ['最好的月份', best.rev ? best.m + ' 月' : '—', best.rev ? money(best.rev) : ''],
+      ].map(([k, v, s]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+
+      // 每月長條＋來客折線
+      const W = 960, H = 260, pl = 46, pr = 40, pt = 18, pb = 26, cw = (W - pl - pr) / 12;
+      const maxR = Math.max(1, ...M.map(x => x.rev)) * 1.12, maxG = Math.max(1, ...M.map(x => x.guests)) * 1.9;
+      const yR = v => pt + (H - pt - pb) * (1 - v / maxR), yG = v => pt + (H - pt - pb) * (1 - v / maxG);
+      const step = Math.pow(10, Math.floor(Math.log10(maxR / 4))), tick = Math.ceil(maxR / 4 / step) * step;
+      let g = '';
+      for (let v = 0; v <= maxR; v += tick) g += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${yR(v)}" y2="${yR(v)}"/><text class="ax" x="${pl - 6}" y="${yR(v) + 4}" text-anchor="end">${short(v)}</text>`;
+      M.forEach((x, i) => {
+        const bx = pl + i * cw + cw * .18, bw = cw * .64;
+        if (x.rev) g += `<rect class="bar ${x.m === lastM ? 'cur' : ''}" x="${bx}" y="${yR(x.rev)}" width="${bw}" height="${H - pb - yR(x.rev)}" rx="3"><title>${x.m} 月：${money(x.rev)}・${x.guests} 人</title></rect>
+          <text class="val" x="${bx + bw / 2}" y="${yR(x.rev) - 6}" text-anchor="middle">${short(x.rev)}</text>`;
+        g += `<text class="ax" x="${bx + bw / 2}" y="${H - 8}" text-anchor="middle">${x.m}月</text>`;
+      });
+      const pts = M.filter(x => x.guests).map(x => [pl + (x.m - 1) * cw + cw / 2, yG(x.guests)]);
+      if (pts.length > 1) g += `<polyline class="line" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+      g += pts.map(p => `<circle class="dot" cx="${p[0]}" cy="${p[1]}" r="3.5"/>`).join('');
+      F('mChart').setAttribute('viewBox', `0 0 ${W} ${H}`); F('mChart').innerHTML = g;
+
+      // 星期
+      const WN = ['日', '一', '二', '三', '四', '五', '六'], wk = WN.map(() => ({ s: 0, n: 0 }));
+      open.forEach(([d, v]) => { const w = new Date(d + 'T12:00:00+08:00').getDay(); wk[w].s += v.rev; wk[w].n++; });
+      const avg = wk.map(x => x.n ? x.s / x.n : 0), mx = Math.max(1, ...avg), order = [1, 2, 3, 4, 5, 6, 0];
+      F('wk').innerHTML = order.map(w => `<span>週${WN[w]}</span><div class="b ${avg[w] === mx ? 'top' : ''}" style="width:${avg[w] / mx * 100}%"></div><span class="n">${wk[w].n ? money(avg[w]) : '—'}</span>`).join('');
+
+      // 最近 30 天
+      const all = Object.entries(days).sort(), last = all.slice(-30);
+      const DW = 460, DH = 150, dpb = 20, dcw = DW / Math.max(30, last.length), dmax = Math.max(1, ...last.map(([, v]) => v.rev)) * 1.1;
+      F('dChart').setAttribute('viewBox', `0 0 ${DW} ${DH}`);
+      F('dChart').innerHTML = last.map(([d, v], i) => {
+        const h = (DH - dpb - 6) * v.rev / dmax, wd = new Date(d + 'T12:00:00+08:00').getDay();
+        return `<rect class="bar ${wd === 0 || wd === 6 ? 'cur' : ''}" x="${i * dcw + dcw * .15}" y="${DH - dpb - h}" width="${dcw * .7}" height="${Math.max(h, v.rev ? 1 : 0)}" rx="2"><title>${d.slice(5).replace('-', '/')}（${WN[wd]}）${money(v.rev)}・${v.guests} 人</title></rect>`
+          + (i % 5 === 0 || i === last.length - 1 ? `<text class="ax" x="${i === 0 ? 0 : i === last.length - 1 ? DW : i * dcw + dcw / 2}" y="${DH - 5}" text-anchor="${i === 0 ? 'start' : i === last.length - 1 ? 'end' : 'middle'}">${Number(d.slice(5, 7))}/${Number(d.slice(8))}</text>` : '');
+      }).join('');
+      const l30 = last.filter(([, v]) => v.rev), r30 = l30.reduce((s, [, v]) => s + v.rev, 0);
+      F('dNote').textContent = `${l30.length} 個營業日，共 ${money(r30)}，平均每天 ${money(l30.length ? r30 / l30.length : 0)}。深色＝週末。`;
+
+      // 每月明細（含月增減）
+      F('mTbl').innerHTML = `<tr><th>月</th><th class="num">營業額</th><th class="num">比上月</th><th class="num">來客</th><th class="num">客單價</th><th class="num">營業日</th><th class="num">日均</th></tr>`
+        + M.filter(x => x.days).map((x, i, arr) => {
+          const prev = arr[i - 1], ch = prev && prev.rev ? (x.rev / prev.rev - 1) * 100 : null;
+          const partial = x.m === lastM && Y === todayStr().slice(0, 4);
+          return `<tr><td>${x.m} 月${partial ? '<span class="faint">（至今）</span>' : ''}</td><td class="num">${money(x.rev)}</td>
+            <td class="num chg ${ch == null || partial ? '' : ch >= 0 ? 'up' : 'dn'}">${ch == null || partial ? '—' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</td>
+            <td class="num">${x.guests}</td><td class="num">${money(x.guests ? x.rev / x.guests : 0)}</td><td class="num">${x.days}</td><td class="num">${money(x.rev / x.days)}</td></tr>`;
+        }).join('');
+
+      // 自建收銀：收款方式、熱賣品項
+      const os = (po.data || []).filter(o => o.business_date.startsWith(Y));
+      F('posBox').style.display = os.length ? '' : 'none';
+      if (os.length) {
+        const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' }, pm = {};
+        os.forEach(o => pm[o.pay_method] = (pm[o.pay_method] || 0) + o.total);
+        const tot = Object.values(pm).reduce((a, b) => a + b, 0);
+        F('payMix').innerHTML = `<div class="wk" style="grid-template-columns:76px 1fr 120px">${Object.entries(pm).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${PAY[k] || k}</span><div class="b" style="width:${v / tot * 100}%"></div><span class="n">${money(v)}（${Math.round(v / tot * 100)}%）</span>`).join('')}</div>`;
+        const it = {};
+        os.forEach(o => o.pos_order_items.filter(i => !i.voided).forEach(i => { const r = it[i.name] = it[i.name] || { q: 0, a: 0 }; r.q += i.qty; r.a += i.line_total; }));
+        F('topItems').innerHTML = `<table class="tbl">${Object.entries(it).sort((a, b) => b[1].q - a[1].q).slice(0, 10).map(([n, r]) => `<tr><td>${esc(n)}</td><td class="num">${r.q}</td><td class="num">${money(r.a)}</td></tr>`).join('')}</table>`;
+      }
+    }
+
+    render(years[0]);
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
