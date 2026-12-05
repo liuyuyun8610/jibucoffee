@@ -110,7 +110,7 @@
           <div class="divider"></div>
           <p style="font-weight:600;margin:0 0 8px">周轉金對帳</p>
           <div class="grid2">
-            <div class="field"><label class="label">今日現金收入</label><input class="input" type="number" min="0" id="dc_revenue" placeholder="看 POS 報表"><div class="faint" style="font-size:12px;margin-top:4px">POS 報表上的現金收入（不含 LINE Pay）</div></div>
+            <div class="field"><label class="label">今日現金收入</label><input class="input" type="number" min="0" id="dc_revenue" placeholder="看 POS 報表"><div class="faint" style="font-size:12px;margin-top:4px">POS 報表上的現金收入（不含 LINE Pay）</div><div class="faint hidden" id="dc_pos_hint" style="font-size:12px;margin-top:4px"></div></div>
             <div class="field"><label class="label">前日留存周轉金</label><input class="input" type="number" min="0" id="dc_prev" placeholder="0"><div class="faint" id="dc_prev_hint" style="font-size:12px;margin-top:4px"></div></div>
           </div>
           <div class="kv"><span class="k">今日現金收入</span><span id="dc_r_rev">NT$0</span></div>
@@ -311,7 +311,7 @@
       await loadShiftToday();
       initMyShiftCal();
       loadPayslips();
-      renderStoreTiles(canDaily);
+      renderStoreTiles(canDaily, !!me.can_pos);
       renderTodo();
       renderNotify();
       loadAnnouncement();
@@ -519,8 +519,10 @@
     }
 
     /* ===== 店務 ===== */
-    function renderStoreTiles(canDaily) {
+    function renderStoreTiles(canDaily, canPos) {
       const tiles = [];
+      // 收銀（自建 POS 第一階段，2026-12-05）：測試期只有 staff.can_pos 的帳號看得到（db/58）
+      if (canPos) tiles.push(`<a class="store-tile" href="pos.html"><span class="ic" style="width:24px;height:24px;color:var(--accent-deep)">${JB.icons.coin.replace('class="ico"', 'class="ico" style="width:24px;height:24px"')}</span><div class="t">收銀<div class="s">點餐結帳、今日訂單</div></div><span class="chev">›</span></a>`);
       if (canDaily) tiles.push(`<a class="store-tile" onclick="document.getElementById('dailyCloseCard').scrollIntoView({behavior:'smooth'})"><span class="ic">🧾</span><div class="t">大交班<div class="s">下班結帳、零用金支出</div></div><span class="chev">›</span></a>`);
       tiles.push(`<a class="store-tile" href="recipes.html"><span class="ic">📖</span><div class="t">菜單 / SOP<div class="s">品項做法、烘烤微波時間</div></div><span class="chev">›</span></a>`);
       tiles.push(`<div class="store-tile soon"><span class="ic">🛒</span><div class="t">庫存叫貨回報<div class="s">即將推出</div></div></div>`);
@@ -706,6 +708,18 @@
       F('dc_prev').value = data && data.prev_amount != null ? data.prev_amount : (prevAuto != null ? prevAuto : '');
       F('dc_prev_hint').textContent = prevRec ? `自動帶入 ${prevRec.count_date.replace(/-/g,'/')} 大交班店內現金 ${formatCurrency(prevAuto)}` : '找不到前一次大交班，請手動填';
       F('dc_revenue').value = data && data.cash_revenue != null ? data.cash_revenue : '';
+      // 自建收銀的今日金額（跟 iCHEF 並行期間先當參考，按「帶入」才填）
+      try {
+        const { data: all } = await sb.from('pos_orders').select('total,pay_method,status').eq('business_date', todayStr()).neq('status', 'void');
+        const po = (all || []).filter(o => o.status === 'paid'), openN = (all || []).filter(o => o.status === 'open').length;
+        if (all && all.length) {
+          const cash = po.filter(o => o.pay_method === 'cash').reduce((a, o) => a + o.total, 0), lp = po.filter(o => o.pay_method === 'linepay').reduce((a, o) => a + o.total, 0);
+          const h = F('dc_pos_hint'); h.classList.remove('hidden');
+          h.innerHTML = `收銀系統今天：現金 ${formatCurrency(cash)}・LINE Pay ${formatCurrency(lp)}　<a href="#" id="dc_pos_fill">帶入</a>`
+            + (openN ? `<br><span style="color:var(--danger)">還有 ${openN} 張未結帳，先到收銀結完再交班</span>` : '');
+          F('dc_pos_fill').onclick = e => { e.preventDefault(); F('dc_revenue').value = cash; F('dc_linepay').value = lp; dcCalc(); };
+        }
+      } catch (e) { /* 收銀資料表還沒建時略過 */ }
       F('dc_reason').value = data ? (data.diff_reason || '') : '';
       F('dc_purchase_lines').innerHTML = '';
       const pur = (data && data.purchases) || [];
