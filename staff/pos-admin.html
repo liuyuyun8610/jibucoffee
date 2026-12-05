@@ -30,6 +30,13 @@
     .mrow .input { padding: 7px 9px; }
     .mrow .mtag { margin: 0 4px 4px 0; }
     .saved { font-size: 12px; color: var(--ink-faint); }
+    .rp-prod { display: flex; justify-content: space-between; gap: 6px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--ink-soft); }
+    .rp-prod:hover { background: var(--bg-soft); }
+    .rp-prod.on { background: rgba(139,111,71,.1); color: var(--accent-deep); font-weight: 500; }
+    .rp-prod .n { font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+    .rp-prod .n.none { color: #c9b99f; }
+    .rrow { display: grid; grid-template-columns: 1fr 120px 56px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .rrow .input { padding: 7px 9px; }
     @media (max-width: 800px) { .pa { grid-template-columns: 1fr; } .mrow { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
@@ -48,6 +55,7 @@
     <div class="tabs" id="secTabs">
       <button class="tab active" data-s="prod">商品</button>
       <button class="tab" data-s="mods">加價選項</button>
+      <button class="tab" data-s="recipe">配方用量</button>
     </div>
 
     <!-- 商品 -->
@@ -69,6 +77,23 @@
           <div class="prow head"><span>品名</span><span>價格（空白＝時價）</span><span>上架</span><span>排序</span><span></span></div>
           <div id="prods"></div>
           <button class="btn btn-primary btn-sm" id="addProd" style="margin-top:12px">＋ 新增品項</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 配方用量 -->
+    <div id="sRecipe" style="display:none">
+      <div class="pa">
+        <div class="card">
+          <select class="input" id="rpCat" style="margin-bottom:8px"></select>
+          <div id="rpProds"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-h" id="rpTitle" style="margin-bottom:4px"></h2>
+          <p class="faint" style="margin:0 0 10px">做一份會用掉哪些庫存、各多少。只有在「庫存量」打開追蹤的品項才會扣。結帳時自動扣，作廢自動加回。</p>
+          <div id="rpRows"></div>
+          <button class="btn btn-primary btn-sm" id="rpAdd" style="margin-top:12px">＋ 加一種用料</button>
+          <a href="stock.html" class="btn btn-ghost btn-sm" style="margin-top:12px">到庫存量設定追蹤</a>
         </div>
       </div>
     </div>
@@ -210,10 +235,75 @@
       [...F('secTabs').children].forEach(x => x.classList.toggle('active', x === b));
       F('sProd').style.display = b.dataset.s === 'prod' ? '' : 'none';
       F('sMods').style.display = b.dataset.s === 'mods' ? '' : 'none';
+      F('sRecipe').style.display = b.dataset.s === 'recipe' ? '' : 'none';
       if (b.dataset.s === 'mods') renderMods();
+      if (b.dataset.s === 'recipe') loadRecipe();
+    });
+
+    // ── 配方用量 ──
+    let stock = [], recipes = [], rpCat = null, rpProd = null;
+    async function loadRecipe() {
+      const [st, rc] = await Promise.all([
+        sb.from('stock_items').select('id,name,category,track,base_unit').eq('is_active', true).order('category').order('sort_order'),
+        sb.from('pos_recipes').select('*'),
+      ]);
+      if (st.error || rc.error) return toast((st.error || rc.error).message, 'error');
+      stock = st.data; recipes = rc.data;
+      if (!rpCat) rpCat = catId || (cats[0] && cats[0].id);
+      F('rpCat').innerHTML = cats.map(c => `<option value="${c.id}" ${c.id === rpCat ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      renderRecipe();
+    }
+    function renderRecipe() {
+      const list = prods.filter(p => p.category_id === rpCat && p.is_active).sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+      if (!list.find(p => p.id === rpProd)) rpProd = list[0] && list[0].id;
+      F('rpProds').innerHTML = list.map(p => { const n = recipes.filter(r => r.product_id === p.id).length;
+        return `<div class="rp-prod ${p.id === rpProd ? 'on' : ''}" data-rp="${p.id}"><span>${esc(p.name)}</span><span class="n ${n ? '' : 'none'}">${n ? n + ' 種' : '未設定'}</span></div>`; }).join('') || '<p class="faint">這個分類沒有上架品項。</p>';
+      const p = prods.find(x => x.id === rpProd);
+      F('rpTitle').textContent = p ? p.name : '';
+      F('rpAdd').style.display = p ? '' : 'none';
+      const rows = recipes.filter(r => r.product_id === rpProd);
+      const opts = sel => { const g = {}; stock.forEach(s => (g[s.category || '未分類'] = g[s.category || '未分類'] || []).push(s));
+        return Object.entries(g).map(([k, arr]) => `<optgroup label="${esc(k)}">${arr.map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}${s.track ? '' : '（未追蹤）'}</option>`).join('')}</optgroup>`).join(''); };
+      F('rpRows').innerHTML = p ? (rows.map(r => { const s = stock.find(x => x.id === r.stock_item_id) || {};
+        return `<div class="rrow" data-r="${r.stock_item_id}"><select class="input" data-f="item">${opts(r.stock_item_id)}</select>
+          <input class="input" data-f="qty" type="number" inputmode="decimal" min="0" value="${r.qty}" /><span class="faint">${esc(s.base_unit || '')}</span>
+          <button class="x" data-act="del" aria-label="刪除">×</button></div>`; }).join('') || '<p class="faint">還沒設定用料。</p>') : '';
+    }
+    F('rpCat').addEventListener('change', e => { rpCat = Number(e.target.value); rpProd = null; renderRecipe(); });
+    F('rpProds').addEventListener('click', e => { const r = e.target.closest('[data-rp]'); if (!r) return; rpProd = Number(r.dataset.rp); renderRecipe(); });
+    F('rpAdd').onclick = async () => {
+      const used = new Set(recipes.filter(r => r.product_id === rpProd).map(r => r.stock_item_id));
+      const s = stock.find(x => x.track && !used.has(x.id)) || stock.find(x => !used.has(x.id));
+      if (!s) return toast('沒有可加的庫存品項', 'error');
+      const row = { product_id: rpProd, stock_item_id: s.id, qty: 1 };
+      const { error } = await sb.from('pos_recipes').insert(row);
+      if (error) return toast(error.message, 'error');
+      recipes.push(row); renderRecipe(); flash();
+    };
+    F('rpRows').addEventListener('change', async e => {
+      const row = e.target.closest('[data-r]'), f = e.target.dataset.f; if (!row || !f) return;
+      const r = recipes.find(x => x.product_id === rpProd && x.stock_item_id === row.dataset.r);
+      if (f === 'qty') {
+        const v = Number(e.target.value); if (!(v > 0)) { e.target.value = r.qty; return toast('用量要大於 0', 'error'); }
+        const { error } = await sb.from('pos_recipes').update({ qty: v }).eq('product_id', rpProd).eq('stock_item_id', r.stock_item_id);
+        if (error) return toast(error.message, 'error'); r.qty = v; flash();
+      }
+      if (f === 'item') {
+        const nv = e.target.value;
+        if (recipes.some(x => x.product_id === rpProd && x.stock_item_id === nv)) { toast('這個用料已經在清單裡', 'error'); return renderRecipe(); }
+        const { error } = await sb.from('pos_recipes').update({ stock_item_id: nv }).eq('product_id', rpProd).eq('stock_item_id', r.stock_item_id);
+        if (error) return toast(error.message, 'error'); r.stock_item_id = nv; flash(); renderRecipe();
+      }
+    });
+    F('rpRows').addEventListener('click', async e => {
+      const b = e.target.closest('[data-act="del"]'), row = e.target.closest('[data-r]'); if (!b || !row) return;
+      const { error } = await sb.from('pos_recipes').delete().eq('product_id', rpProd).eq('stock_item_id', row.dataset.r);
+      if (error) return toast(error.message, 'error');
+      recipes = recipes.filter(x => !(x.product_id === rpProd && x.stock_item_id === row.dataset.r)); renderRecipe(); flash();
     });
 
     await load(); renderProd();
+    if (location.hash === '#recipe') F('secTabs').querySelector('[data-s="recipe"]').click();
     F('app').style.opacity = 1;
   })();
   </script>
