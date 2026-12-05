@@ -60,8 +60,10 @@ a:hover { text-decoration: underline; }
 /* ── 分頁標籤 ─────────────────────────────────────── */
 .tabs {
   display: flex; gap: 4px; border-bottom: 1px solid var(--line);
-  margin-bottom: 22px; overflow-x: auto;
+  margin-bottom: 22px; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;          /* 分頁列可左右滑，但不顯示捲軸（滑鼠設定成「永遠顯示捲軸」時會冒出灰色粗條，2026-12-05） */
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tab {
   padding: 10px 16px; font-size: 14px; color: var(--ink-soft);
   border: none; background: none; cursor: pointer; white-space: nowrap;
