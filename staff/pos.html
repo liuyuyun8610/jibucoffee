@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>收銀 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 收銀（POS 第一階段，2026-12-05）。iPad 橫向為主：左邊品項、右邊訂單。樣式沿用員工系統 */
+    body { overflow: hidden; }
+    .pos { display: grid; grid-template-columns: 1fr 360px; height: calc(100dvh - 57px - env(safe-area-inset-top)); }
+    .pos-left { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); }
+    .cats { flex: none; padding: 12px 18px 0; }
+    .cats .tabs { margin-bottom: 0; }
+    .items { flex: 1; overflow-y: auto; padding: 16px 18px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
+    .item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; text-align: left; cursor: pointer; font-family: var(--f-sans); min-height: 78px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; transition: background .12s, transform .08s; }
+    .item:hover { background: var(--bg-soft); }
+    .item:active { transform: scale(.98); }
+    .item .nm { font-size: 14px; line-height: 1.35; color: var(--ink); }
+    .item .pr { font-family: var(--f-serif); font-size: 15px; font-weight: 600; color: var(--accent-deep); }
+    .item .pr.free { font-family: var(--f-sans); font-size: 12px; font-weight: 400; color: var(--ink-faint); }
+
+    .pos-right { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+    .cart-h { flex: none; padding: 14px 18px 10px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line-soft); }
+    .cart-h .t { font-family: var(--f-serif); font-weight: 600; color: var(--accent-deep); font-size: 15px; }
+    .cart { flex: 1; overflow-y: auto; padding: 6px 18px; }
+    .cart-empty { color: var(--ink-faint); text-align: center; padding: 48px 0; font-size: 13px; }
+    .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
+    .line .nm { font-size: 14px; }
+    .line .mods { font-size: 12px; color: var(--ink-soft); grid-column: 1; }
+    .line .amt { font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
+    .line .qty { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .qbtn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink-soft); font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .qbtn:hover { background: var(--bg-soft); }
+    .line .qty .n { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+    .line .qty .edit { margin-left: auto; font-size: 12px; color: var(--ink-faint); background: none; border: 0; cursor: pointer; font-family: var(--f-sans); }
+    .cart-f { flex: none; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+    .seg2 { display: flex; gap: 6px; margin-bottom: 12px; }
+    .seg2 button { flex: 1; padding: 9px 0; border-radius: 9px; border: 1px solid var(--line); background: #fff; color: var(--ink-soft); font-family: var(--f-sans); font-size: 14px; cursor: pointer; }
+    .seg2 button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .sum { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+    .sum .k { color: var(--ink-soft); font-size: 13px; }
+    .sum .v { font-family: var(--f-serif); font-size: 26px; font-weight: 700; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+    .pay-btn { width: 100%; padding: 15px; font-size: 16px; border-radius: 12px; border: 0; background: var(--accent-deep); color: #fff; font-family: var(--f-sans); cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,.16); }
+    .pay-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* 選項 / 結帳 modal */
+    .opt-group { margin-bottom: 14px; }
+    .opt-group .label { margin-bottom: 7px; }
+    .bigcash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
+    .bigcash button { padding: 12px 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 15px; font-family: var(--f-sans); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .bigcash button:hover { background: var(--bg-soft); }
+    .change { display: flex; justify-content: space-between; align-items: baseline; background: var(--bg-soft); border-radius: 11px; padding: 12px 14px; margin-bottom: 14px; }
+    .change .v { font-family: var(--f-serif); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .change.short .v { color: var(--danger); }
+    .done-no { font-family: var(--f-serif); font-size: 64px; font-weight: 700; color: var(--accent-deep); text-align: center; line-height: 1.1; margin: 6px 0 4px; }
+
+    /* 今日訂單 */
+    .orders { height: calc(100dvh - 57px - env(safe-area-inset-top)); overflow-y: auto; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .o-row { display: grid; grid-template-columns: 54px 1fr auto; gap: 4px 12px; padding: 12px 4px; border-bottom: 1px solid var(--line-soft); align-items: start; }
+    .o-row:last-child { border-bottom: 0; }
+    .o-row .no { font-family: var(--f-serif); font-size: 20px; font-weight: 700; color: var(--accent-deep); }
+    .o-row .its { font-size: 13px; line-height: 1.6; }
+    .o-row .meta { font-size: 12px; color: var(--ink-faint); }
+    .o-row .r { text-align: right; font-variant-numeric: tabular-nums; }
+    .o-row.void { opacity: .5; }
+    .o-row.void .its { text-decoration: line-through; }
+    .rank { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; font-size: 13px; }
+    .rank .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+
+    @media (max-width: 820px) {
+      body { overflow: auto; }
+      .pos { grid-template-columns: 1fr; height: auto; }
+      .pos-left { border-right: 0; }
+      .items { overflow: visible; }
+      .pos-right { position: sticky; bottom: 0; max-height: 60dvh; border-top: 1px solid var(--line); }
+      .orders { height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>收銀</small></div>
+    <div class="right">
+      <div class="tabs" style="margin:0; border:0" id="viewTabs">
+        <button class="tab active" data-v="pos">收銀</button>
+        <button class="tab" data-v="orders">今日訂單</button>
+      </div>
+      <a href="me.html" class="who">返回</a>
+    </div>
+  </div>
+
+  <div id="app" style="opacity:0">
+    <!-- 收銀 -->
+    <div class="pos" id="vPos">
+      <div class="pos-left">
+        <div class="cats"><div class="tabs" id="catTabs"></div></div>
+        <div class="items" id="items"></div>
+      </div>
+      <div class="pos-right">
+        <div class="cart-h"><span class="t">這一單</span><button class="btn btn-ghost btn-sm" id="clearCart">清空</button></div>
+        <div class="cart" id="cart"></div>
+        <div class="cart-f">
+          <div class="seg2" id="dineSeg"><button class="on" data-d="內用">內用</button><button data-d="外帶">外帶</button></div>
+          <div class="sum"><span class="k" id="cartCount">0 項</span><span class="v" id="cartTotal">$0</span></div>
+          <button class="pay-btn" id="checkout" disabled>結帳</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 今日訂單 -->
+    <div class="orders" id="vOrders" style="display:none">
+      <div class="wrap">
+        <div class="row-between" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+          <h2 class="card-h" style="margin:0">今日訂單 <span class="faint" id="oDate"></span></h2>
+          <input type="date" class="input" id="oPick" style="max-width:170px" />
+        </div>
+        <div class="stats" id="oStats"></div>
+        <div class="card"><h2 class="card-h">訂單</h2><div id="oList"></div></div>
+        <div class="card"><h2 class="card-h">品項銷量</h2><div id="oRank" class="rank"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 品項選項 -->
+  <div class="modal-mask" id="optMask">
+    <div class="modal">
+      <h3 class="modal-h" id="optTitle"></h3>
+      <div id="optBody"></div>
+      <div class="field"><label class="label">備註</label><input class="input" id="optNote" placeholder="例：少冰、半糖" /></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end">
+        <button class="btn btn-ghost" id="optCancel">取消</button>
+        <button class="btn btn-primary" id="optOk">加入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 結帳 -->
+  <div class="modal-mask" id="payMask">
+    <div class="modal" style="max-width:460px">
+      <div id="payForm">
+        <h3 class="modal-h">結帳 <span class="faint" id="payDine"></span></h3>
+        <div class="sum"><span class="k">應收</span><span class="v" id="payTotal"></span></div>
+        <div class="seg2" id="paySeg">
+          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="transfer">轉帳</button>
+        </div>
+        <div id="cashBox">
+          <label class="label">收現</label>
+          <input class="input" id="cashIn" type="number" inputmode="numeric" min="0" style="font-size:20px; padding:12px" />
+          <div class="bigcash" id="bigcash"></div>
+          <div class="change" id="changeBox"><span class="k">找零</span><span class="v" id="changeV">—</span></div>
+        </div>
+        <p class="faint" id="nonCashHint" style="display:none; margin:0 0 14px">確認客人已經付款完成再按「完成」。第一階段 LINE Pay 仍用店內原本的方式收款，這裡只記錄。</p>
+        <div style="display:flex; gap:8px">
+          <button class="btn btn-ghost" id="payCancel" style="flex:1">返回</button>
+          <button class="pay-btn" id="payOk" style="flex:2">完成</button>
+        </div>
+      </div>
+      <div id="payDone" style="display:none; text-align:center">
+        <div class="faint">取餐號</div>
+        <div class="done-no" id="doneNo"></div>
+        <div class="muted" id="doneInfo" style="margin-bottom:18px"></div>
+        <button class="pay-btn" id="doneOk">下一位</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 作廢 -->
+  <div class="modal-mask" id="voidMask">
+    <div class="modal" style="max-width:420px">
+      <h3 class="modal-h" id="voidTitle">作廢訂單</h3>
+      <p class="faint" style="margin-top:-8px">作廢後這筆不算營收，但會留下紀錄。現金要記得退給客人。</p>
+      <div class="field"><label class="label">原因</label><input class="input" id="voidReason" placeholder="例：點錯品項、客人取消" /></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end">
+        <button class="btn btn-ghost" id="voidCancel">取消</button>
+        <button class="btn btn-primary" id="voidOk" style="background:var(--danger)">作廢</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, formatCurrency: $$, toast, escapeHtml: esc, todayStr } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    const me = auth.staff, canVoid = me.role === 'owner' || me.can_daily_close;
+    const F = id => document.getElementById(id);
+    const money = n => '$' + Number(n || 0).toLocaleString('en-US');
+    const PAY = { cash: '現金', linepay: 'LINE Pay', transfer: '轉帳' };
+    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+
+    // ── 資料 ──
+    const [{ data: cats }, { data: items }, { data: mods, error: modErr }] = await Promise.all([
+      sb.from('menu_categories').select('id,key,name_zh').eq('is_active', true).order('sort_order'),
+      sb.from('menu_items').select('id,category_id,name_zh,price,note').eq('is_active', true).order('sort_order'),
+      sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
+    ]);
+    if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = '<p class="muted">收銀資料表還沒建立（db/57_pos.sql 尚未執行）。</p>'; return; }
+    const priceOf = it => /^\s*\d+\s*$/.test(it.price || '') ? Number(it.price) : null;   // null＝時價
+    const catKey = Object.fromEntries(cats.map(c => [c.id, c.key]));
+    const modsFor = it => (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
+    let curCat = cats[0] && cats[0].id;
+
+    // ── 左：分類與品項 ──
+    function renderCats() {
+      F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name_zh)}</button>`).join('');
+    }
+    function renderItems() {
+      F('items').innerHTML = items.filter(i => i.category_id === curCat).map(i => {
+        const p = priceOf(i);
+        return `<button class="item" data-i="${i.id}"><span class="nm">${esc(i.name_zh)}</span><span class="pr ${p == null ? 'free' : ''}">${p == null ? '時價' : money(p)}</span></button>`;
+      }).join('') || '<p class="faint">這個分類沒有品項。</p>';
+    }
+    F('catTabs').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; curCat = Number(b.dataset.c); renderCats(); renderItems(); });
+    F('items').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openOpt(items.find(i => i.id === Number(b.dataset.i))); });
+
+    // ── 購物車 ──
+    let cart = [], dine = '內用';
+    const lineUnit = l => l.price + l.mods.reduce((s, m) => s + m.price, 0);
+    const cartTotal = () => cart.reduce((s, l) => s + lineUnit(l) * l.qty, 0);
+    function renderCart() {
+      F('cart').innerHTML = cart.length ? cart.map((l, k) => `
+        <div class="line">
+          <span class="nm">${esc(l.name)}</span><span class="amt">${money(lineUnit(l) * l.qty)}</span>
+          ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + (m.price ? ' +' + m.price : '')), l.note].filter(Boolean).join('・'))}</span>` : ''}
+          <div class="qty"><button class="qbtn" data-dec="${k}" aria-label="減少">−</button><span class="n">${l.qty}</span><button class="qbtn" data-inc="${k}" aria-label="增加">+</button>
+            <button class="edit" data-edit="${k}">修改</button></div>
+        </div>`).join('') : '<div class="cart-empty">點左邊的品項加入</div>';
+      const n = cart.reduce((s, l) => s + l.qty, 0);
+      F('cartCount').textContent = n + ' 項'; F('cartTotal').textContent = money(cartTotal());
+      F('checkout').disabled = !cart.length;
+    }
+    F('cart').addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.inc != null) cart[t.dataset.inc].qty++;
+      else if (t.dataset.dec != null) { const l = cart[t.dataset.dec]; if (--l.qty < 1) cart.splice(t.dataset.dec, 1); }
+      else if (t.dataset.edit != null) { const k = Number(t.dataset.edit); openOpt(items.find(i => i.id === cart[k].id), k); return; }
+      renderCart();
+    });
+    F('clearCart').onclick = () => { if (cart.length && confirm('清空這一單？')) { cart = []; renderCart(); } };
+    F('dineSeg').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; dine = b.dataset.d; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x === b)); });
+
+    // ── 品項選項（溫度單選、其他加購可複選；時價品項填價格）──
+    let optItem = null, optEdit = null, optSel = new Set();
+    function openOpt(it, editIdx) {
+      const ms = modsFor(it), p = priceOf(it), old = editIdx != null ? cart[editIdx] : null;
+      // 沒有選項、不是時價、不是修改 → 直接加
+      if (!ms.length && p != null && !old) { addLine(it, [], '', p); return; }
+      optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : []);
+      F('optTitle').textContent = it.name_zh + (p != null ? '　' + money(p) : '');
+      const groups = {}; ms.forEach(m => (groups[m.group_key] = groups[m.group_key] || []).push(m));
+      const GN = { temp: '溫度', milk: '奶', extra: '加點' };
+      F('optBody').innerHTML = (p == null ? `<div class="field"><label class="label">價格（時價）</label><input class="input" id="optPrice" type="number" inputmode="numeric" min="1" value="${old ? old.price : ''}" /></div>` : '')
+        + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${m.price ? ' +' + m.price : ''}</span>`).join('')}</div>`).join('')
+        + (it.note ? `<p class="faint" style="margin-top:-4px">${esc(it.note)}</p>` : '');
+      F('optNote').value = old ? old.note : '';
+      F('optOk').textContent = old ? '更新' : '加入';
+      F('optMask').classList.add('show');
+    }
+    F('optBody').addEventListener('click', e => {
+      const t = e.target.closest('[data-m]'); if (!t) return;
+      const id = Number(t.dataset.m), g = t.dataset.g;
+      if (optSel.has(id)) optSel.delete(id);
+      else { if (g === 'temp') modsFor(optItem).filter(m => m.group_key === 'temp').forEach(m => optSel.delete(m.id)); optSel.add(id); }
+      F('optBody').querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', optSel.has(Number(x.dataset.m))));
+    });
+    F('optCancel').onclick = () => F('optMask').classList.remove('show');
+    F('optOk').onclick = () => {
+      let p = priceOf(optItem);
+      if (p == null) { p = Number(F('optPrice').value); if (!(p > 0)) return toast('請填價格', 'error'); }
+      const ms = modsFor(optItem).filter(m => optSel.has(m.id)).map(m => ({ id: m.id, name: m.name, price: m.price }));
+      const note = F('optNote').value.trim();
+      if (optEdit != null) Object.assign(cart[optEdit], { mods: ms, note, price: p }); else addLine(optItem, ms, note, p);
+      F('optMask').classList.remove('show'); renderCart();
+    };
+    function addLine(it, ms, note, price) {
+      const key = it.id + '|' + ms.map(m => m.id).sort().join(',') + '|' + note + '|' + price;
+      const same = cart.find(l => l.key === key);
+      if (same) same.qty++; else cart.push({ key, id: it.id, name: it.name_zh, price, mods: ms, note, qty: 1 });
+      renderCart();
+    }
+
+    // ── 結帳 ──
+    let pay = 'cash', clientId = null, paying = false;
+    F('checkout').onclick = () => {
+      if (!cart.length) return;
+      clientId = uuid();   // 這次結帳的編號；網路不穩重按也只會成立一筆
+      pay = 'cash'; [...F('paySeg').children].forEach(x => x.classList.toggle('on', x.dataset.p === 'cash'));
+      const t = cartTotal();
+      F('payTotal').textContent = money(t); F('payDine').textContent = dine;
+      const quick = [t, ...[100, 500, 1000].map(b => Math.ceil(t / b) * b)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
+      F('bigcash').innerHTML = quick.map(v => `<button data-c="${v}">${v === t ? '剛好' : money(v)}</button>`).join('');
+      F('cashIn').value = ''; updChange(); syncPay();
+      F('payForm').style.display = ''; F('payDone').style.display = 'none';
+      F('payMask').classList.add('show');
+    };
+    function syncPay() { F('cashBox').style.display = pay === 'cash' ? '' : 'none'; F('nonCashHint').style.display = pay === 'cash' ? 'none' : ''; updChange(); }
+    function updChange() {
+      const t = cartTotal(), c = F('cashIn').value === '' ? null : Number(F('cashIn').value);
+      const box = F('changeBox');
+      if (c == null) { F('changeV').textContent = '—'; box.classList.remove('short'); }
+      else if (c < t) { F('changeV').textContent = '還差 ' + money(t - c); box.classList.add('short'); }
+      else { F('changeV').textContent = money(c - t); box.classList.remove('short'); }
+      F('payOk').disabled = pay === 'cash' && !(c != null && c >= t);
+    }
+    F('paySeg').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; pay = b.dataset.p; [...F('paySeg').children].forEach(x => x.classList.toggle('on', x === b)); syncPay(); });
+    F('bigcash').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; F('cashIn').value = b.dataset.c; updChange(); });
+    F('cashIn').addEventListener('input', updChange);
+    F('payCancel').onclick = () => F('payMask').classList.remove('show');
+    F('payOk').onclick = async () => {
+      if (paying) return; paying = true; F('payOk').disabled = true; F('payOk').textContent = '送出中…';
+      const { data, error } = await sb.rpc('pos_create_order', {
+        p_client: clientId, p_pay: pay, p_dine: dine,
+        p_cash: pay === 'cash' ? Number(F('cashIn').value) : null,
+        p_items: cart.map(l => ({ menu_item_id: l.id, qty: l.qty, mod_ids: l.mods.map(m => m.id), note: l.note, price: priceOf(items.find(i => i.id === l.id)) == null ? l.price : null })),
+      });
+      paying = false; F('payOk').textContent = '完成'; F('payOk').disabled = false;
+      if (error) return toast('沒有成立：' + error.message + '（可以再按一次，不會重複）', 'error');
+      if (data.total !== cartTotal()) toast(`金額以系統計算為準：${money(data.total)}`, 'error');
+      F('doneNo').textContent = data.ticket_no;
+      F('doneInfo').textContent = `${dine}・${PAY[pay]} ${money(data.total)}` + (pay === 'cash' ? `・找零 ${money(data.change_due)}` : '');
+      F('payForm').style.display = 'none'; F('payDone').style.display = '';
+      cart = []; renderCart();
+    };
+    F('doneOk').onclick = () => F('payMask').classList.remove('show');
+
+    // ── 今日訂單與報表 ──
+    F('oPick').value = todayStr();
+    async function loadOrders() {
+      const d = F('oPick').value || todayStr();
+      F('oDate').textContent = d.replace(/-/g, '/');
+      const { data: os, error } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('business_date', d).order('ticket_no', { ascending: false });
+      if (error) { F('oList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      const ok = os.filter(o => o.status === 'paid');
+      const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
+      F('oStats').innerHTML = [['營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
+        ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['轉帳', money(sum('transfer'))], ['作廢', os.length - ok.length]]
+        .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+      F('oList').innerHTML = os.length ? os.map(o => `
+        <div class="o-row ${o.status === 'void' ? 'void' : ''}">
+          <span class="no">${o.ticket_no}</span>
+          <div><div class="its">${o.pos_order_items.map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '') + (i.mods.length ? `（${esc(i.mods.map(m => m.name).join('、'))}）` : '')).join('、')}</div>
+            <div class="meta">${new Date(o.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}・${o.dine}・${PAY[o.pay_method]}${o.status === 'void' ? `・已作廢：${esc(o.void_reason)}` : ''}</div></div>
+          <div class="r"><div>${money(o.total)}</div>${o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
+        </div>`).join('') : '<p class="faint">這天還沒有訂單。</p>';
+      const rank = {};
+      ok.forEach(o => o.pos_order_items.forEach(i => { const r = rank[i.name] = rank[i.name] || { q: 0, a: 0 }; r.q += i.qty; r.a += i.line_total; }));
+      F('oRank').innerHTML = Object.entries(rank).sort((a, b) => b[1].q - a[1].q).map(([n, r]) => `<span>${esc(n)}</span><span class="n">${r.q} 杯/份</span><span class="n">${money(r.a)}</span>`).join('') || '<span class="faint">—</span>';
+    }
+    F('oPick').addEventListener('change', loadOrders);
+    let voidId = null;
+    F('oList').addEventListener('click', e => { const b = e.target.closest('[data-void]'); if (!b) return; voidId = b.dataset.void; F('voidTitle').textContent = `作廢 ${b.dataset.no} 號`; F('voidReason').value = ''; F('voidMask').classList.add('show'); });
+    F('voidCancel').onclick = () => F('voidMask').classList.remove('show');
+    F('voidOk').onclick = async () => {
+      const r = F('voidReason').value.trim(); if (!r) return toast('請填原因', 'error');
+      const { error } = await sb.rpc('pos_void_order', { p_id: voidId, p_reason: r });
+      if (error) return toast(error.message, 'error');
+      F('voidMask').classList.remove('show'); toast('已作廢'); loadOrders();
+    };
+
+    // ── 切換畫面 ──
+    F('viewTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      [...F('viewTabs').children].forEach(x => x.classList.toggle('active', x === b));
+      F('vPos').style.display = b.dataset.v === 'pos' ? '' : 'none';
+      F('vOrders').style.display = b.dataset.v === 'orders' ? '' : 'none';
+      if (b.dataset.v === 'orders') loadOrders();
+    });
+
+    renderCats(); renderItems(); renderCart();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
