@@ -79,7 +79,8 @@
     .d-line .mods { grid-column: 1; font-size: 12px; color: var(--ink-soft); }
     .d-line.voided { opacity: .45; }
     .d-line.voided .nm { text-decoration: line-through; }
-    .d-batch { font-size: 11px; color: var(--ink-faint); margin: 12px 0 0; }
+    .d-batch { font-size: 11px; color: var(--ink-faint); margin: 12px 0 0; display: flex; justify-content: space-between; align-items: center; }
+    .d-batch button { background: none; border: 0; color: var(--accent); font-size: 12px; cursor: pointer; font-family: var(--f-sans); padding: 2px 0; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .o-row { display: grid; grid-template-columns: 54px 1fr auto; gap: 4px 12px; padding: 12px 4px; border-bottom: 1px solid var(--line-soft); align-items: start; }
     .o-row:last-child { border-bottom: 0; }
@@ -265,6 +266,7 @@
   <script src="../config.js"></script>
   <script src="staff.js"></script>
   <script src="floor.js"></script>
+  <script src="eprint.js"></script>
   <script>
   (async () => {
     const { sb, toast, escapeHtml: esc, todayStr } = JB;
@@ -388,6 +390,7 @@
       sending = false; renderCart();
       if (r.error) return toast('沒有送出：' + r.error.message + '（可以再按一次，不會重複）', 'error');
       const d = r.data, wasAdd = !!addTo;
+      if (!d.dup) printBatch(d.id, wasAdd ? d.batch_no : 1, false);   // 自動出製作單（有設定出單機才印）
       const tl = pickTable ? pickTable.label : null;
       sendId = null; cart = []; addTo = null; pickTable = null; renderCart(); refreshOpenCount();
       if (thenPay) return openPay({ id: d.id, ticket_no: d.ticket_no, total: d.total, table_label: tl, dine });
@@ -457,7 +460,7 @@
       F('detMeta').textContent = `${o.dine}・${hm(o.created_at)} 點餐`;
       const byBatch = {}; o.pos_order_items.forEach(i => (byBatch[i.batch_no] = byBatch[i.batch_no] || []).push(i));
       F('detLines').innerHTML = Object.entries(byBatch).map(([b, list]) => `
-        <div class="d-batch">${b === '1' ? '第一次點餐' : '加點'}・${hm(list[0].created_at)}</div>
+        <div class="d-batch"><span>${b === '1' ? '第一次點餐' : '加點'}・${hm(list[0].created_at)}</span><button data-rp="${b}">補印製作單</button></div>
         ${list.map(i => `<div class="d-line ${i.voided ? 'voided' : ''}">
           <span class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><span>${money(i.line_total)}</span>
           ${i.voided ? `<span class="faint">已刪：${esc(i.void_reason)}</span>` : `<button class="btn btn-danger btn-sm" data-vi="${i.id}" data-nm="${esc(i.name)}">刪除</button>`}
@@ -471,6 +474,8 @@
     F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); switchView('pos'); renderCart(); };
     F('detPay').onclick = () => { show('detMask', false); openPay(det); };
     F('detLines').addEventListener('click', e => {
+      const rp = e.target.closest('[data-rp]');
+      if (rp) { printBatch(det.id, Number(rp.dataset.rp), true); return; }
       const b = e.target.closest('[data-vi]'); if (!b) return;
       askReason(`刪除「${b.dataset.nm}」`, '客人取消或點錯時用。會留下紀錄。', async r => {
         const { error } = await sb.rpc('pos_void_item', { p_item: Number(b.dataset.vi), p_reason: r });
@@ -519,6 +524,7 @@
       F('doneInfo').textContent = `${PAY[pay]} ${money(data.total)}` + (pay === 'cash' ? `・找零 ${money(data.change_due)}` : '');
       F('payForm').style.display = 'none'; F('payDone').style.display = '';
       refreshOpenCount(); if (curView === 'open') loadOpen();
+      if (!data.dup) printReceipt(data.id || payOrder.id);
     };
     F('doneOk').onclick = () => show('payMask', false);
 
@@ -578,7 +584,35 @@
     }
     F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) switchView(b.dataset.v); });
 
-    renderCats(); renderItems(); renderCart(); refreshOpenCount();
+    // ── 出單 ──
+    let printers = [];
+    const loadPrinters = async () => { const { data } = await sb.from('pos_printers').select('*').eq('is_active', true).order('sort_order').order('id'); printers = data || []; };
+    async function orderWith(id) { const { data } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('id', id).single(); return data; }
+    async function printBatch(orderId, batchNo, reprint) {
+      const ps = printers.filter(p => p.ticket);
+      if (!ps.length && !reprint) return;                 // 沒設定出單機：送單時不跳列印
+      const o = await orderWith(orderId); if (!o) return;
+      const items = o.pos_order_items.filter(i => i.batch_no === batchNo && !i.voided);
+      if (!items.length) return;
+      if (!ps.length) return EPrint.browserPrint(EPrint.ticketHtml(o, items, { reprint, batchNo }));   // 補印且沒出單機：用瀏覽器印
+      const fails = [];
+      for (const p of ps) {
+        const mine = p.categories && p.categories.length ? items.filter(i => p.categories.includes(i.category_key)) : items;
+        if (!mine.length) continue;
+        const r = await EPrint.send(p.host, EPrint.ticketXml(o, mine, { reprint, batchNo }));
+        if (!r.ok) fails.push(`${p.name}：${r.error}`);
+      }
+      if (fails.length) toast(`${o.ticket_no} 號製作單沒印出（${fails.join('；')}），到「未結帳」可補印`, 'error');
+      else if (reprint) toast('已補印');
+    }
+    async function printReceipt(orderId) {
+      const ps = printers.filter(p => p.receipt); if (!ps.length) return;
+      const o = await orderWith(orderId); if (!o) return;
+      const items = o.pos_order_items.filter(i => !i.voided);
+      for (const p of ps) { const r = await EPrint.send(p.host, EPrint.receiptXml(o, items)); if (!r.ok) toast(`結帳明細沒印出（${p.name}：${r.error}）`, 'error'); }
+    }
+
+    renderCats(); renderItems(); renderCart(); refreshOpenCount(); loadPrinters();
     F('app').style.opacity = 1;
   })();
   </script>
