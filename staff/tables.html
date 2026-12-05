@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>桌位管理 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 桌位管理（2026-12-05）：左邊拖桌子進來、中間平面圖拖曳排位、右邊區域與選取桌位設定。改完自動存 */
+    .tm { display: grid; grid-template-columns: 150px 1fr 230px; gap: 18px; align-items: start; }
+    .palette { display: grid; gap: 10px; position: sticky; top: 80px; }
+    .pal { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: grab; font-size: 12px; color: var(--ink-soft); touch-action: none; user-select: none; -webkit-user-select: none; }
+    .pal:hover { background: var(--bg-soft); }
+    .pal .ic { background: #f3ece1; border: 1.5px solid #8b6f47; }
+    .canvas-wrap { background: var(--bg-soft); border-radius: 14px; padding: 10px; }
+    .side .card { margin-bottom: 12px; }
+    .area { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--ink-soft); }
+    .area:hover { background: var(--bg-soft); }
+    .area.on { background: rgba(139,111,71,.1); color: var(--accent-deep); font-weight: 500; }
+    .area .n { font-size: 12px; color: var(--ink-faint); }
+    .shape-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .shape-seg button { padding: 7px 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: var(--f-sans); font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+    .shape-seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .ghost { position: fixed; pointer-events: none; z-index: 60; opacity: .8; background: #f3ece1; border: 1.5px solid #8b6f47; }
+    .saved { font-size: 12px; color: var(--ink-faint); }
+    @media (max-width: 900px) { .tm { grid-template-columns: 1fr; } .palette { position: static; grid-template-columns: repeat(4, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>桌位管理</small></div>
+    <div class="right">
+      <span class="saved" id="saved"></span>
+      <a href="pos.html" class="who">收銀</a>
+      <a href="manage.html" class="who">返回後台</a>
+    </div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1240px">
+    <p class="faint" style="margin:0 0 14px">把左邊的桌子拖進平面圖；拖曳桌子調整位置，點一下可以改桌名、換形狀或刪除。改完會自動存。</p>
+    <div class="tm">
+      <div class="palette" id="palette"></div>
+      <div class="canvas-wrap"><svg class="floor" id="floor"></svg></div>
+      <div class="side">
+        <div class="card">
+          <h2 class="card-h" style="margin-bottom:8px">區域</h2>
+          <div id="areas"></div>
+          <button class="btn btn-ghost btn-sm" id="addArea" style="margin-top:8px">＋ 新增區域</button>
+        </div>
+        <div class="card" id="selCard" style="display:none">
+          <h2 class="card-h" style="margin-bottom:10px">桌位設定</h2>
+          <div class="field"><label class="label">桌名</label><input class="input" id="selLabel" /></div>
+          <div class="field"><label class="label">形狀</label><div class="shape-seg" id="selShape"></div></div>
+          <button class="btn btn-danger btn-sm" id="selDel" style="padding-left:0">刪除這張桌子</button>
+        </div>
+        <div class="card" id="areaCard">
+          <h2 class="card-h" style="margin-bottom:10px">這個區域</h2>
+          <div class="field"><label class="label">區域名稱</label><input class="input" id="areaName" /></div>
+          <button class="btn btn-danger btn-sm" id="areaDel" style="padding-left:0">刪除這個區域</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script src="floor.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    if (!auth.staff.can_pos) { location.replace(auth.staff.role === 'owner' ? 'manage.html' : 'me.html'); return; }   // 收銀測試期只開給 can_pos 帳號
+    const F = id => document.getElementById(id);
+    const svg = F('floor');
+    let areas = [], tables = [], areaId = null, selId = null;
+
+    const flash = (msg = '已儲存') => { F('saved').textContent = msg; clearTimeout(flash.t); flash.t = setTimeout(() => F('saved').textContent = '', 1800); };
+    async function load() {
+      const [a, t] = await Promise.all([
+        sb.from('pos_areas').select('*').eq('is_active', true).order('sort_order').order('id'),
+        sb.from('pos_tables').select('*').eq('is_active', true).order('id'),
+      ]);
+      if (a.error || t.error) { toast((a.error || t.error).message, 'error'); return; }
+      areas = a.data; tables = t.data;
+      if (!areas.find(x => x.id === areaId)) areaId = areas[0] && areas[0].id;
+    }
+    const here = () => tables.filter(t => t.area_id === areaId);
+
+    // ── 畫面 ──
+    function render() {
+      Floor.draw(svg, here(), { selected: selId });
+      F('areas').innerHTML = areas.map(a => `<div class="area ${a.id === areaId ? 'on' : ''}" data-a="${a.id}"><span>${esc(a.name)}</span><span class="n">${tables.filter(t => t.area_id === a.id).length} 桌</span></div>`).join('');
+      const s = tables.find(t => t.id === selId);
+      F('selCard').style.display = s ? '' : 'none';
+      if (s) {
+        if (document.activeElement !== F('selLabel')) F('selLabel').value = s.label;
+        F('selShape').innerHTML = Object.entries(Floor.NAMES).map(([k, n]) => `<button data-s="${k}" class="${s.shape === k ? 'on' : ''}">${n}</button>`).join('');
+      }
+      const a = areas.find(x => x.id === areaId);
+      F('areaCard').style.display = a ? '' : 'none';
+      if (a && document.activeElement !== F('areaName')) F('areaName').value = a.name;
+    }
+    F('palette').innerHTML = Object.entries(Floor.NAMES).map(([k, n]) => {
+      const [w, h] = Floor.SIZE[k], s = 7;
+      return `<div class="pal" data-shape="${k}"><span class="ic" style="width:${w * s}px;height:${h * s}px;border-radius:${k === 'round' ? '50%' : '5px'}"></span>${n}</div>`;
+    }).join('');
+
+    // ── 區域 ──
+    F('areas').addEventListener('click', e => { const r = e.target.closest('[data-a]'); if (!r) return; areaId = Number(r.dataset.a); selId = null; render(); });
+    F('addArea').onclick = async () => {
+      const name = prompt('區域名稱（例：2F、戶外）'); if (!name || !name.trim()) return;
+      const { data, error } = await sb.from('pos_areas').insert({ name: name.trim(), sort_order: (areas.length + 1) * 10 }).select().single();
+      if (error) return toast(error.message, 'error');
+      areas.push(data); areaId = data.id; selId = null; render(); flash();
+    };
+    F('areaName').addEventListener('change', async e => {
+      const v = e.target.value.trim(); if (!v) return render();
+      const { error } = await sb.from('pos_areas').update({ name: v }).eq('id', areaId);
+      if (error) return toast(error.message, 'error');
+      areas.find(a => a.id === areaId).name = v; render(); flash();
+    });
+    F('areaDel').onclick = async () => {
+      const n = here().length;
+      if (n) return toast(`這個區域還有 ${n} 張桌子，先刪掉或移走`, 'error');
+      if (!confirm('刪除這個區域？')) return;
+      const { error } = await sb.from('pos_areas').update({ is_active: false }).eq('id', areaId);
+      if (error) return toast(error.message, 'error');
+      areas = areas.filter(a => a.id !== areaId); areaId = areas[0] && areas[0].id; render(); flash();
+    };
+
+    // ── 選取桌子：改名、換形狀、刪除 ──
+    F('selLabel').addEventListener('change', async e => {
+      const v = e.target.value.trim(), t = tables.find(x => x.id === selId); if (!t) return;
+      if (!v) { e.target.value = t.label; return; }
+      if (here().some(x => x.id !== t.id && x.label === v)) { toast('同一區已經有這個桌名', 'error'); e.target.value = t.label; return; }
+      const { error } = await sb.from('pos_tables').update({ label: v }).eq('id', t.id);
+      if (error) return toast(error.message, 'error');
+      t.label = v; render(); flash();
+    });
+    F('selShape').addEventListener('click', async e => {
+      const b = e.target.closest('[data-s]'), t = tables.find(x => x.id === selId); if (!b || !t) return;
+      const p = Floor.clampPos(b.dataset.s, t.x, t.y);
+      const { error } = await sb.from('pos_tables').update({ shape: b.dataset.s, x: p.x, y: p.y }).eq('id', t.id);
+      if (error) return toast(error.message, 'error');
+      Object.assign(t, { shape: b.dataset.s }, p); render(); flash();
+    });
+    F('selDel').onclick = async () => {
+      const t = tables.find(x => x.id === selId); if (!t || !confirm(`刪除「${t.label}」？`)) return;
+      const { error } = await sb.from('pos_tables').update({ is_active: false }).eq('id', t.id);   // 舊訂單還連著它，不硬刪
+      if (error) return toast(error.message, 'error');
+      tables = tables.filter(x => x.id !== t.id); selId = null; render(); flash();
+    };
+
+    // ── 拖曳桌子 ──
+    let drag = null;
+    svg.addEventListener('pointerdown', e => {
+      const g = e.target.closest('.tb');
+      if (!g) { if (selId) { selId = null; render(); } return; }
+      const t = tables.find(x => x.id === Number(g.dataset.t)), p = Floor.toGrid(svg, e.clientX, e.clientY);
+      drag = { t, dx: p.x - t.x, dy: p.y - t.y, ox: t.x, oy: t.y, moved: false };
+      selId = t.id; render(); svg.setPointerCapture(e.pointerId);
+    });
+    svg.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const p = Floor.toGrid(svg, e.clientX, e.clientY), q = Floor.clampPos(drag.t.shape, p.x - drag.dx, p.y - drag.dy);
+      if (q.x !== drag.t.x || q.y !== drag.t.y) { drag.t.x = q.x; drag.t.y = q.y; drag.moved = true; Floor.draw(svg, here(), { selected: selId }); svg.querySelector(`[data-t="${drag.t.id}"]`).classList.add('dragging'); }
+    });
+    svg.addEventListener('pointerup', async () => {
+      if (!drag) return; const d = drag; drag = null; render();
+      if (!d.moved) return;
+      const { error } = await sb.from('pos_tables').update({ x: d.t.x, y: d.t.y }).eq('id', d.t.id);
+      if (error) { d.t.x = d.ox; d.t.y = d.oy; render(); return toast(error.message, 'error'); }
+      flash();
+    });
+
+    // ── 從左邊拖新桌子進來（也可以直接點一下，放在空位）──
+    function nextLabel() {
+      const ls = here().map(t => t.label), last = here().slice(-1)[0], pre = last ? (last.label.match(/^\D*/) || [''])[0] : 'A';
+      let n = 1; while (ls.includes(pre + n)) n++; return pre + n;
+    }
+    function freeSpot(shapeKey) {
+      const [w, h] = Floor.SIZE[shapeKey];
+      const hit = (x, y) => here().some(t => { const [tw, th] = Floor.SIZE[t.shape]; return x < t.x + tw && x + w > t.x && y < t.y + th && y + h > t.y; });
+      for (let y = 1; y <= Floor.H - h; y += 2) for (let x = 1; x <= Floor.W - w; x += 2) if (!hit(x, y)) return { x, y };
+      return { x: 0, y: 0 };
+    }
+    async function addTable(shapeKey, pos) {
+      if (!areaId) return toast('先新增一個區域', 'error');
+      const p = pos || freeSpot(shapeKey);
+      const { data, error } = await sb.from('pos_tables').insert({ area_id: areaId, label: nextLabel(), shape: shapeKey, x: p.x, y: p.y }).select().single();
+      if (error) return toast(error.message, 'error');
+      tables.push(data); selId = data.id; render(); flash(); F('selLabel').focus(); F('selLabel').select();
+    }
+    let pal = null;
+    F('palette').addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-shape]'); if (!b) return;
+      e.preventDefault();
+      const k = b.dataset.shape, [w, h] = Floor.SIZE[k], r = svg.getBoundingClientRect(), u = r.width / Floor.W;
+      const gh = document.createElement('div'); gh.className = 'ghost';
+      Object.assign(gh.style, { width: w * u + 'px', height: h * u + 'px', borderRadius: k === 'round' ? '50%' : '6px', left: e.clientX - w * u / 2 + 'px', top: e.clientY - h * u / 2 + 'px' });
+      document.body.appendChild(gh);
+      pal = { k, gh, w, h, u, sx: e.clientX, sy: e.clientY };
+    });
+    window.addEventListener('pointermove', e => { if (!pal) return; pal.gh.style.left = e.clientX - pal.w * pal.u / 2 + 'px'; pal.gh.style.top = e.clientY - pal.h * pal.u / 2 + 'px'; });
+    window.addEventListener('pointerup', e => {
+      if (!pal) return; const p = pal; pal = null; p.gh.remove();
+      const r = svg.getBoundingClientRect(), tap = Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 6;
+      if (tap) return addTable(p.k);
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      const g = Floor.toGrid(svg, e.clientX, e.clientY);
+      addTable(p.k, Floor.clampPos(p.k, g.x - p.w / 2, g.y - p.h / 2));
+    });
+
+    await load(); render();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
