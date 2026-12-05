@@ -108,7 +108,6 @@
     if (!auth) return;
     ME = auth.staff;
     // 收銀設定、桌位管理：測試期只給 can_pos 帳號（db/58）
-    if (ME.can_pos) { const el = document.getElementById('toPos'); if (el) el.classList.remove('hidden'); }
     renderNav();
     F('who').textContent = ME.name;
     F('app').style.opacity = 1;
