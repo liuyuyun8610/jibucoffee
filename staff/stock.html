@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>庫存量 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 庫存量（2026-12-05）：叫貨品項開「追蹤」後，收銀結帳依配方自動扣、叫貨自動加；低於安全量提醒。盤點直接改成實際數量 */
+    .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .alert { background: rgba(194,83,60,.08); color: var(--danger); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+    .alert b { font-weight: 600; }
+    .grp { font-family: var(--f-serif); font-size: 15px; font-weight: 600; color: var(--accent-deep); margin: 20px 0 8px; }
+    .srow { display: grid; grid-template-columns: 1.6fr 52px 1.5fr 1.3fr 1fr 120px; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); background: #fff; }
+    .srow:first-of-type { border-radius: 12px 12px 0 0; }
+    .srow.head { background: transparent; font-size: 12px; color: var(--ink-faint); padding-top: 0; padding-bottom: 6px; }
+    .srow.off .nm { color: var(--ink-faint); }
+    .srow .nm { font-size: 14px; }
+    .srow .nm small { display: block; font-size: 12px; color: var(--ink-faint); }
+    .srow .input { padding: 6px 8px; font-size: 13px; }
+    .conv { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+    .conv .input { width: 70px; }
+    .conv .u { width: 52px; }
+    .qty { font-family: var(--f-serif); font-size: 17px; font-weight: 600; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+    .qty small { font-family: var(--f-sans); font-size: 12px; font-weight: 400; color: var(--ink-faint); margin-left: 2px; }
+    .qty.low { color: var(--danger); }
+    .meter { height: 4px; border-radius: 2px; background: var(--line-soft); margin-top: 4px; overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--ok); }
+    .meter i.low { background: var(--danger); }
+    .acts { display: flex; gap: 4px; justify-content: flex-end; }
+    .sw { position: relative; width: 40px; height: 22px; border-radius: 999px; background: var(--line); border: 0; cursor: pointer; transition: background .15s; }
+    .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    .sw.on { background: var(--ok); }
+    .sw.on::after { left: 21px; }
+    .mv-row { display: grid; grid-template-columns: 96px 1fr 90px 90px; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+    .mv-row .d { text-align: right; font-variant-numeric: tabular-nums; }
+    .mv-row .d.up { color: var(--ok); } .mv-row .d.dn { color: var(--danger); }
+    .saved { font-size: 12px; color: var(--ink-faint); }
+    @media (max-width: 860px) { .srow { grid-template-columns: 1fr 1fr; } .srow.head { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>庫存量</small></div>
+    <div class="right">
+      <span class="saved" id="saved"></span>
+      <a href="pos-admin.html#recipe" class="who">配方用量</a>
+      <a href="manage.html" class="who">返回後台</a>
+    </div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1120px">
+    <div id="alert"></div>
+    <div class="bar">
+      <div class="tabs" id="filt" style="margin:0; border:0">
+        <button class="tab active" data-f="track">有追蹤的</button>
+        <button class="tab" data-f="low">低於安全量</button>
+        <button class="tab" data-f="all">全部品項</button>
+      </div>
+      <span style="flex:1"></span>
+      <input class="input" id="q" placeholder="搜尋品名" style="max-width:200px" />
+    </div>
+    <p class="faint" style="margin:-4px 0 6px">打開「追蹤」後：收銀結帳照配方自動扣、叫貨照換算自動加。數量用「庫存單位」計（例：牛奶用 ml、豆子用 g）。</p>
+    <div id="list"></div>
+  </div>
+
+  <!-- 盤點 -->
+  <div class="modal-mask" id="cntMask">
+    <div class="modal" style="max-width:420px">
+      <h3 class="modal-h" id="cntTitle"></h3>
+      <p class="faint" id="cntNow" style="margin-top:-8px"></p>
+      <div class="field"><label class="label" id="cntLabel">實際數量</label><input class="input" id="cntIn" type="number" inputmode="decimal" min="0" style="font-size:18px" /></div>
+      <div class="field"><label class="label">備註（可不填）</label><input class="input" id="cntNote" placeholder="例：月底盤點、報廢、試飲" /></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end">
+        <button class="btn btn-ghost" id="cntCancel">取消</button>
+        <button class="btn btn-primary" id="cntOk">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 異動紀錄 -->
+  <div class="modal-mask" id="logMask">
+    <div class="modal" style="max-width:560px">
+      <h3 class="modal-h" id="logTitle"></h3>
+      <div id="logList"></div>
+      <div style="text-align:right; margin-top:12px"><button class="btn btn-ghost" id="logClose">關閉</button></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    if (!auth.staff.can_pos) { location.replace(auth.staff.role === 'owner' ? 'manage.html' : 'me.html'); return; }   // 測試期只給 can_pos 帳號
+    const F = id => document.getElementById(id);
+    const show = (id, on) => F(id).classList.toggle('show', on);
+    const flash = (m = '已儲存') => { F('saved').textContent = m; clearTimeout(flash.t); flash.t = setTimeout(() => F('saved').textContent = '', 1800); };
+    const num = n => Number(Number(n || 0).toFixed(1)).toLocaleString('en-US');
+    let items = [], filt = 'track';
+
+    async function load() {
+      const { data, error } = await sb.from('stock_items').select('*').eq('is_active', true).order('category').order('sort_order').order('name');
+      if (error) { toast(error.message, 'error'); return; }
+      items = data;
+    }
+    const isLow = s => s.track && s.safe_qty > 0 && s.on_hand < s.safe_qty;
+    // 從「容量」猜庫存單位與換算：1000ml→ml×1000、1Ｌ→ml×1000、225g→g×225、50入→個×50
+    function guess(cap) {
+      const c = String(cap || '').replace(/Ｌ/g, 'L').replace(/\s/g, '');
+      let m = c.match(/^([\d.]+)(ml|g|kg|L|入|片|個)/i); if (!m) return { base_unit: '個', pack_size: 1 };
+      let n = Number(m[1]), u = m[2].toLowerCase();
+      if (u === 'l') { n *= 1000; u = 'ml'; } if (u === 'kg') { n *= 1000; u = 'g'; } if (u === '入' || u === '片') u = '個';
+      return { base_unit: u, pack_size: n };
+    }
+
+    function render() {
+      const low = items.filter(isLow);
+      F('alert').innerHTML = low.length ? `<div class="alert"><b>${low.length} 項低於安全量，該叫貨了：</b>${low.map(s => esc(s.name)).join('、')}</div>` : '';
+      const q = F('q').value.trim();
+      const list = items.filter(s => (filt === 'all' || (filt === 'track' ? s.track : isLow(s))) && (!q || s.name.includes(q)));
+      if (!list.length) { F('list').innerHTML = `<p class="faint" style="padding:20px 0">${filt === 'track' ? '還沒有追蹤的品項。切到「全部品項」打開要追蹤的。' : filt === 'low' ? '目前沒有低於安全量的品項。' : '沒有符合的品項。'}</p>`; return; }
+      const groups = {}; list.forEach(s => (groups[s.category || '未分類'] = groups[s.category || '未分類'] || []).push(s));
+      F('list').innerHTML = Object.entries(groups).map(([g, arr]) => `<div class="grp">${esc(g)}</div>
+        <div class="card" style="padding:0; overflow:hidden">
+          <div class="srow head"><span>品名</span><span>追蹤</span><span>叫貨換算</span><span>現有量</span><span>安全量</span><span></span></div>
+          ${arr.map(s => {
+            const lo = isLow(s), pct = s.safe_qty > 0 ? Math.min(100, s.on_hand / (s.safe_qty * 3) * 100) : 0;
+            return `<div class="srow ${s.track ? '' : 'off'}" data-s="${s.id}">
+              <span class="nm">${esc(s.name)}<small>${esc([s.vendor, s.capacity].filter(Boolean).join('・'))}</small></span>
+              <button class="sw ${s.track ? 'on' : ''}" data-act="track" aria-label="追蹤"></button>
+              ${s.track ? `<span class="conv">1 ${esc(s.unit || '單位')} ＝ <input class="input" data-f="pack_size" type="number" inputmode="decimal" value="${s.pack_size}" /><input class="input u" data-f="base_unit" value="${esc(s.base_unit || '')}" placeholder="單位" /></span>
+              <span><span class="qty ${lo ? 'low' : ''}">${num(s.on_hand)}<small>${esc(s.base_unit || '')}</small></span>${s.safe_qty > 0 ? `<div class="meter"><i class="${lo ? 'low' : ''}" style="width:${pct}%"></i></div>` : ''}</span>
+              <span class="conv"><input class="input" data-f="safe_qty" type="number" inputmode="decimal" min="0" value="${s.safe_qty}" style="width:80px" />${esc(s.base_unit || '')}</span>
+              <span class="acts"><button class="btn btn-ghost btn-sm" data-act="count">盤點</button><button class="btn btn-ghost btn-sm" data-act="log">紀錄</button></span>`
+              : '<span class="faint" style="grid-column:span 4">沒有追蹤</span>'}
+            </div>`;
+          }).join('')}
+        </div>`).join('');
+    }
+
+    F('filt').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; filt = b.dataset.f; [...F('filt').children].forEach(x => x.classList.toggle('active', x === b)); render(); });
+    F('q').addEventListener('input', render);
+
+    F('list').addEventListener('change', async e => {
+      const row = e.target.closest('[data-s]'), f = e.target.dataset.f; if (!row || !f) return;
+      const s = items.find(x => x.id === row.dataset.s);
+      let v = e.target.value.trim();
+      if (f !== 'base_unit') { v = Number(v); if (!(v >= 0) || (f === 'pack_size' && !(v > 0))) { e.target.value = s[f]; return; } }
+      const { error } = await sb.from('stock_items').update({ [f]: v }).eq('id', s.id);
+      if (error) return toast(error.message, 'error');
+      s[f] = v; flash(); render();
+    });
+
+    let cur = null;
+    F('list').addEventListener('click', async e => {
+      const b = e.target.closest('[data-act]'), row = e.target.closest('[data-s]'); if (!b || !row) return;
+      const s = items.find(x => x.id === row.dataset.s); cur = s;
+      if (b.dataset.act === 'track') {
+        const patch = { track: !s.track };
+        if (!s.track && !s.base_unit) Object.assign(patch, guess(s.capacity));
+        const { error } = await sb.from('stock_items').update(patch).eq('id', s.id);
+        if (error) return toast(error.message, 'error');
+        Object.assign(s, patch); flash(patch.track ? '已開始追蹤，記得先盤點一次現有量' : '已停止追蹤'); render();
+        if (patch.track) openCount(s);
+      }
+      if (b.dataset.act === 'count') openCount(s);
+      if (b.dataset.act === 'log') {
+        const { data, error } = await sb.from('stock_moves').select('*').eq('stock_item_id', s.id).order('created_at', { ascending: false }).limit(60);
+        if (error) return toast(error.message, 'error');
+        const K = { sale: '收銀扣料', sale_void: '作廢加回', purchase: '叫貨', purchase_edit: '叫貨修改', count: '盤點', adjust: '調整' };
+        F('logTitle').textContent = `${s.name} 的異動紀錄`;
+        F('logList').innerHTML = data.length ? data.map(m => `<div class="mv-row"><span class="faint">${new Date(m.created_at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+            <span>${K[m.kind] || m.kind}${m.note ? `<span class="faint">・${esc(m.note)}</span>` : ''}</span>
+            <span class="d ${m.delta >= 0 ? 'up' : 'dn'}">${m.delta >= 0 ? '+' : ''}${num(m.delta)}</span><span class="d faint">剩 ${num(m.after_qty)}</span></div>`).join('')
+          : '<p class="faint">還沒有異動。</p>';
+        show('logMask', true);
+      }
+    });
+    function openCount(s) {
+      cur = s;
+      F('cntTitle').textContent = `盤點：${s.name}`;
+      F('cntNow').textContent = `系統現有 ${num(s.on_hand)} ${s.base_unit || ''}。輸入實際數量，差額會記一筆。`;
+      F('cntLabel').textContent = `實際數量（${s.base_unit || '庫存單位'}）`;
+      F('cntIn').value = ''; F('cntNote').value = '';
+      show('cntMask', true); setTimeout(() => F('cntIn').focus(), 50);
+    }
+    F('cntCancel').onclick = () => show('cntMask', false);
+    F('cntOk').onclick = async () => {
+      const v = Number(F('cntIn').value); if (F('cntIn').value === '' || !(v >= 0)) return toast('請填實際數量', 'error');
+      const { error } = await sb.rpc('stock_count', { p_item: cur.id, p_actual: v, p_note: F('cntNote').value.trim() || null });
+      if (error) return toast(error.message, 'error');
+      cur.on_hand = v; show('cntMask', false); flash('已盤點'); render();
+    };
+    F('logClose').onclick = () => show('logMask', false);
+
+    await load(); render();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
