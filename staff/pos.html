@@ -8,10 +8,11 @@
   <link rel="stylesheet" href="staff.css" />
   <style>
     /* 收銀（自建 POS，2026-12-05）。後結帳：點餐 → 送單（未結帳）→ 可加點 → 客人要走時結帳。
-       iPad 橫向為主：左邊品項、右邊這一單。樣式沿用員工系統 */
+       iPad 橫向為主：左邊這一單、右邊品項。樣式沿用員工系統 */
     body { overflow: hidden; }
-    .pos { display: grid; grid-template-columns: 1fr 360px; height: calc(100dvh - 57px - env(safe-area-inset-top)); }
-    .pos-left { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); }
+    /* 12/06 使用者指定：這一單在左、菜單在右（同原系統習慣） */
+    .pos { display: grid; grid-template-columns: 360px 1fr; height: calc(100dvh - 57px - env(safe-area-inset-top)); }
+    .pos-left { display: flex; flex-direction: column; min-width: 0; order: 2; }
     .cats { flex: none; padding: 12px 18px 0; }
     .cats .tabs { margin-bottom: 0; }
     .items { flex: 1; overflow-y: auto; padding: 16px 18px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
@@ -22,7 +23,7 @@
     .item .pr { font-family: var(--f-serif); font-size: 15px; font-weight: 600; color: var(--accent-deep); }
     .item .pr.free { font-family: var(--f-sans); font-size: 12px; font-weight: 400; color: var(--ink-faint); }
 
-    .pos-right { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+    .pos-right { display: flex; flex-direction: column; min-height: 0; background: var(--bg); order: 1; border-right: 1px solid var(--line); }
     .cart-h { flex: none; padding: 14px 18px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line-soft); }
     .cart-h .t { font-family: var(--f-serif); font-weight: 600; color: var(--accent-deep); font-size: 15px; }
     .addto { background: rgba(139,111,71,.1); color: var(--accent-deep); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin: 10px 18px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -93,12 +94,29 @@
     .rank { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; font-size: 13px; }
     .rank .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 
+    /* 候位 */
+    .wl { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
+    .ppl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+    .ppl button { padding: 12px 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 16px; font-family: var(--f-sans); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .ppl button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .wrow { display: grid; grid-template-columns: 56px 1fr auto; gap: 4px 14px; align-items: center; padding: 14px 4px; border-bottom: 1px solid var(--line-soft); }
+    .wrow:last-child { border-bottom: 0; }
+    .wrow .no { font-family: var(--f-serif); font-size: 26px; font-weight: 700; color: var(--accent-deep); line-height: 1; }
+    .wrow .nm { font-size: 16px; }
+    .wrow .nm b { font-weight: 500; }
+    .wrow .meta { font-size: 12px; color: var(--ink-faint); margin-top: 3px; }
+    .wrow .meta a { color: var(--accent); text-decoration: none; }
+    .wrow .acts { display: flex; gap: 6px; }
+    .wrow.done { opacity: .5; }
+    .wait-long { color: var(--danger); }
+
     @media (max-width: 820px) {
+      .wl { grid-template-columns: 1fr; }
       body { overflow: auto; }
       .pos { grid-template-columns: 1fr; height: auto; }
       .pos-left { border-right: 0; }
       .items { overflow: visible; }
-      .pos-right { position: sticky; bottom: 0; max-height: 60dvh; border-top: 1px solid var(--line); }
+      .pos-right { position: sticky; bottom: 0; max-height: 60dvh; border-top: 1px solid var(--line); order: 3; border-right: 0; }
       .pane { height: auto; }
     }
   </style>
@@ -110,6 +128,7 @@
       <div class="tabs" style="margin:0; border:0" id="viewTabs">
         <button class="tab active" data-v="pos">點餐</button>
         <button class="tab" data-v="open">未結帳<span class="badge-n hidden" id="openN"></span></button>
+        <button class="tab" data-v="wait">候位<span class="badge-n hidden" id="waitN"></span></button>
         <button class="tab" data-v="orders">今日訂單</button>
       </div>
       <button class="who" id="posOut" style="background:none;border:0;cursor:pointer;font:inherit">登出</button>
@@ -144,6 +163,31 @@
       <div class="wrap" style="max-width:1100px">
         <h2 class="card-h">未結帳 <span class="faint" id="openSum"></span></h2>
         <div class="open-grid" id="openGrid"></div>
+      </div>
+    </div>
+
+    <!-- 候位 -->
+    <div class="pane" id="vWait" style="display:none">
+      <div class="wrap" style="max-width:1100px">
+        <div class="wl">
+          <div class="card" style="margin:0">
+            <h2 class="card-h">登記候位</h2>
+            <div class="field"><label class="label">聯繫人</label><input class="input" id="wName" placeholder="例：王小姐" autocomplete="off" /></div>
+            <div class="field"><label class="label">電話</label><input class="input" id="wPhone" type="tel" inputmode="tel" placeholder="0912 345 678" autocomplete="off" /></div>
+            <div class="field">
+              <label class="label">幾位</label>
+              <div class="ppl" id="wPpl"></div>
+              <input class="input" id="wSize" type="number" inputmode="numeric" min="1" max="50" placeholder="7 位以上直接輸入" />
+            </div>
+            <div class="field"><label class="label">備註（選填）</label><input class="input" id="wNote" placeholder="例：要坐沙發、有推車" autocomplete="off" /></div>
+            <button class="pay-btn" id="wAdd">登記</button>
+          </div>
+          <div class="card" style="margin:0">
+            <h2 class="card-h">等候中 <span class="faint" id="wSum"></span></h2>
+            <div id="wList"></div>
+            <div id="wDoneBox" style="margin-top:14px"></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -317,7 +361,7 @@
           ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + (m.price ? ' +' + m.price : '')), l.note].filter(Boolean).join('・'))}</span>` : ''}
           <div class="qty"><button class="qbtn" data-dec="${k}" aria-label="減少">−</button><span class="n">${l.qty}</span><button class="qbtn" data-inc="${k}" aria-label="增加">+</button>
             <button class="edit" data-edit="${k}">修改</button></div>
-        </div>`).join('') : `<div class="cart-empty">${addTo ? '點左邊的品項加點' : '點左邊的品項開始點餐'}</div>`;
+        </div>`).join('') : `<div class="cart-empty">${addTo ? '點右邊的品項加點' : '點右邊的品項開始點餐'}</div>`;
       F('cartCount').textContent = cart.reduce((s, l) => s + l.qty, 0) + ' 項';
       F('cartTotal').textContent = money(cartTotal());
       F('sendBtn').disabled = F('sendPayBtn').disabled = !cart.length;
@@ -426,11 +470,12 @@
       const g = e.target.closest('.tb'); if (!g) return;
       const t = fTables.find(x => x.id === Number(g.dataset.t));
       if (busyMap[t.id] && !confirm(`${t.label} 還有未結帳的單（${busyMap[t.id].info}），還是要開新單？\n要加點請到「未結帳」點那張單。`)) return;
+      if (seatFor) return seatDone(t);
       pickTable = t; show('tblMask', false); renderCart();
     });
     F('tablePick').onclick = openTablePick;
-    F('tblNone').onclick = () => { pickTable = null; show('tblMask', false); renderCart(); };
-    F('tblCancel').onclick = () => show('tblMask', false);
+    F('tblNone').onclick = () => { if (seatFor) return seatDone(null); pickTable = null; show('tblMask', false); renderCart(); };
+    F('tblCancel').onclick = () => { seatFor = null; show('tblMask', false); };
 
     F('sendBtn').onclick = () => send(false);
     F('sendPayBtn').onclick = () => send(true);
@@ -574,6 +619,69 @@
       });
     });
 
+    // ── 候位（db/65）：登記聯繫人、電話、幾位 → 依序入座（選桌後直接開始點餐）──
+    let wSize = 2, waitRows = [], seatFor = null;
+    const PPL = [1, 2, 3, 4, 5, 6];
+    const drawPpl = () => { F('wPpl').innerHTML = PPL.map(n => `<button data-n="${n}" class="${n === wSize ? 'on' : ''}">${n}</button>`).join(''); };
+    drawPpl();
+    F('wPpl').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; wSize = Number(b.dataset.n); F('wSize').value = ''; drawPpl(); });
+    F('wSize').addEventListener('input', () => { const n = parseInt(F('wSize').value, 10); if (n > 0) { wSize = n; drawPpl(); } });
+    const setWaitBadge = n => { F('waitN').textContent = n; F('waitN').classList.toggle('hidden', !n); };
+    const mins = s => Math.max(0, Math.round((Date.now() - new Date(s)) / 60000));
+    async function loadWait() {
+      const { data, error } = await sb.from('pos_waitlist').select('*').eq('day', todayStr()).order('queue_no');
+      if (error) { F('wList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      waitRows = data || [];
+      const tl = {}; if (waitRows.some(r => r.table_id)) { const { data: ts } = await sb.from('pos_tables').select('id,label'); (ts || []).forEach(t => tl[t.id] = t.label); }
+      const waiting = waitRows.filter(r => r.status === 'waiting'), done = waitRows.filter(r => r.status !== 'waiting');
+      setWaitBadge(waiting.length);
+      F('wSum').textContent = waiting.length ? `${waiting.length} 組・${waiting.reduce((a, r) => a + r.party_size, 0)} 位` : '';
+      F('wList').innerHTML = waiting.map(r => { const m = mins(r.created_at); return `<div class="wrow" data-w="${r.id}">
+          <div class="no">${r.queue_no}</div>
+          <div><div class="nm"><b>${esc(r.name)}</b>・${r.party_size} 位</div>
+            <div class="meta">${r.phone ? `<a href="tel:${esc(r.phone.replace(/[^0-9+]/g, ''))}">${esc(r.phone)}</a>・` : ''}${hm(r.created_at)} 登記・<span class="${m >= 30 ? 'wait-long' : ''}">等了 ${m} 分</span>${r.note ? '・' + esc(r.note) : ''}</div></div>
+          <div class="acts"><button class="btn btn-ghost btn-sm" data-wa="cancel">取消</button><button class="btn btn-primary btn-sm" data-wa="seat" style="background:var(--accent-deep)">入座</button></div>
+        </div>`; }).join('') || '<p class="faint" style="padding:24px 0; text-align:center">目前沒有人在等。</p>';
+      F('wDoneBox').innerHTML = done.length ? `<details><summary class="faint" style="cursor:pointer">今天已處理 ${done.length} 組</summary>${done.map(r => `<div class="wrow done"><div class="no" style="font-size:20px">${r.queue_no}</div><div><div class="nm">${esc(r.name)}・${r.party_size} 位</div><div class="meta">${r.status === 'seated' ? '已入座' + (r.table_id && tl[r.table_id] ? ' ' + esc(tl[r.table_id]) : '') : '已取消'}・${r.done_at ? hm(r.done_at) : ''}</div></div><div></div></div>`).join('')}</details>` : '';
+    }
+    async function refreshWaitCount() { const { count } = await sb.from('pos_waitlist').select('id', { count: 'exact', head: true }).eq('day', todayStr()).eq('status', 'waiting'); setWaitBadge(count || 0); }
+    F('wAdd').onclick = async () => {
+      const name = F('wName').value.trim(), phone = F('wPhone').value.trim(), note = F('wNote').value.trim();
+      if (!name) { F('wName').focus(); return toast('請填聯繫人', 'error'); }
+      if (!(wSize >= 1 && wSize <= 50)) return toast('人數不對', 'error');
+      F('wAdd').disabled = true;
+      const { data, error } = await sb.from('pos_waitlist').insert({ name, phone: phone || null, party_size: wSize, note: note || null }).select('queue_no').single();
+      F('wAdd').disabled = false;
+      if (error) return toast(error.message, 'error');
+      toast(`已登記 ${data.queue_no} 號・${name}・${wSize} 位`);
+      F('wName').value = ''; F('wPhone').value = ''; F('wNote').value = ''; F('wSize').value = ''; wSize = 2; drawPpl();
+      loadWait();
+    };
+    F('wList').addEventListener('click', async e => {
+      const b = e.target.closest('[data-wa]'); if (!b) return;
+      const r = waitRows.find(x => x.id === Number(b.closest('[data-w]').dataset.w)); if (!r) return;
+      if (b.dataset.wa === 'cancel') {
+        if (!confirm(`取消 ${r.queue_no} 號 ${r.name}（${r.party_size} 位）的候位？`)) return;
+        const { error } = await sb.from('pos_waitlist').update({ status: 'cancelled', done_at: new Date().toISOString() }).eq('id', r.id);
+        if (error) return toast(error.message, 'error');
+        return loadWait();
+      }
+      seatFor = r; await openTablePick();   // 選桌後 seatDone
+    });
+    async function seatDone(t) {
+      const r = seatFor; seatFor = null; show('tblMask', false);
+      const { error } = await sb.from('pos_waitlist').update({ status: 'seated', table_id: t ? t.id : null, done_at: new Date().toISOString() }).eq('id', r.id);
+      if (error) return toast(error.message, 'error');
+      toast(`${r.queue_no} 號 ${r.name} 已入座${t ? '・' + t.label : ''}`);
+      refreshWaitCount();
+      // 直接幫這桌開始點餐：內用＋選好的桌
+      cart = []; addTo = null; pickTable = t; sendId = null;
+      dine = '內用'; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x.dataset.d === '內用'));
+      renderCart(); switchView('pos');
+    }
+    refreshWaitCount();
+    setInterval(() => { if (curView === 'wait') loadWait(); else refreshWaitCount(); }, 60000);   // 等候分鐘數每分鐘更新
+
     // ── 切換畫面 ──
     let curView = 'pos';
     function switchView(v) {
@@ -582,6 +690,8 @@
       F('vPos').style.display = v === 'pos' ? '' : 'none';
       F('vOpen').style.display = v === 'open' ? '' : 'none';
       F('vOrders').style.display = v === 'orders' ? '' : 'none';
+      F('vWait').style.display = v === 'wait' ? '' : 'none';
+      if (v === 'wait') loadWait();
       if (v === 'open') loadOpen();
       if (v === 'orders') loadOrders();
     }
