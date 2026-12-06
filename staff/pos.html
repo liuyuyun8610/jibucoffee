@@ -1412,7 +1412,7 @@
     const digits = v => String(v || '').replace(/\D/g, '');
     // 點任何電話號碼（候位、電話簿）→ 跳出 QR 給 iPhone 掃（iPad 本身不能打電話）
     document.addEventListener('click', e => {
-      const a = e.target.closest('a[href^="tel:"]'); if (!a || a.id === 'callDirect') return;
+      const a = e.target.closest('a[href^="tel:"]'); if (!a || a.id === 'callDirect' || !window.CALL_QR) return;   // iPad 已能透過 iPhone 直接撥號（2026-12-06），預設直接撥；把 CALL_QR 設 true 才改跳 QR
       e.preventDefault();
       const num = a.getAttribute('href').slice(4), row = a.closest('.wrow, .crow'), nm = row && row.querySelector('b');
       F('callName').textContent = nm ? `打給 ${nm.textContent}` : '撥電話';
