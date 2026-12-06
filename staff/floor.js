@@ -35,9 +35,22 @@
       vb = [x0, y0, x1 - x0, y1 - y0];
     }
     svg.setAttribute('viewBox', vb.join(' '));
-    svg.innerHTML = `<defs><pattern id="fl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#efe9de" stroke-width=".05"/></pattern>
+    svg.classList.toggle('pos-floor', !!opts.plus);
+    // 收銀模式：桌子不畫框，用兩層暖色陰影（貼地的短影＋柔和的環境影）和上亮下暗的填色做出立體感
+    const posDefs = opts.plus ? `
+      <filter id="tb-sh" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy=".12" stdDeviation=".1" flood-color="#5c4830" flood-opacity=".22"/>
+        <feDropShadow dx="0" dy=".55" stdDeviation=".6" flood-color="#5c4830" flood-opacity=".16"/></filter>
+      <filter id="tb-sh-busy" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy=".14" stdDeviation=".12" flood-color="#2e2216" flood-opacity=".35"/>
+        <feDropShadow dx="0" dy=".7" stdDeviation=".75" flood-color="#2e2216" flood-opacity=".22"/></filter>
+      <filter id="tb-sh-press" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy=".06" stdDeviation=".08" flood-color="#5c4830" flood-opacity=".25"/></filter>
+      <linearGradient id="tb-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf9"/><stop offset="1" stop-color="#f1e9dd"/></linearGradient>
+      <linearGradient id="tb-g-busy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#735c44"/><stop offset="1" stop-color="#4e3c2a"/></linearGradient>` : '';
+    svg.innerHTML = `<defs>${posDefs}<pattern id="fl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#efe9de" stroke-width=".05"/></pattern>
         <pattern id="fl-grid5" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#e4dccd" stroke-width=".07"/></pattern></defs>
-      <rect width="${W}" height="${H}" fill="#fff"/>${opts.plain ? '' : `<rect width="${W}" height="${H}" fill="url(#fl-grid)"/><rect width="${W}" height="${H}" fill="url(#fl-grid5)"/>
+      <rect width="${W}" height="${H}" fill="${opts.plus ? '#f7f3ed' : '#fff'}"/>${opts.plain ? '' : `<rect width="${W}" height="${H}" fill="url(#fl-grid)"/><rect width="${W}" height="${H}" fill="url(#fl-grid5)"/>
       <rect width="${W}" height="${H}" fill="none" stroke="#e8e3d8" stroke-width=".12"/>`}
       ${tables.map(t => shape(t, [opts.selected === t.id ? 'sel' : '', st[t.id] && st[t.id].busy ? 'busy' : ''].join(' '), st[t.id] && st[t.id].sub, opts.plus)).join('')}`;
   }
@@ -68,6 +81,13 @@
       .floor .tb.sel .tb-body { fill: #8b6f47; stroke: #5c4830; stroke-width: .22; }
       .floor .tb.sel .tb-lbl, .floor .tb.sel .tb-sub { fill: #fff; }
       .floor .tb.dragging { opacity: .75; }
+      .floor.pos-floor .tb-body { fill: url(#tb-g); stroke: none; filter: url(#tb-sh); transition: filter .15s ease-out, transform .15s cubic-bezier(.2,.8,.2,1); transform-box: fill-box; transform-origin: center; }
+      .floor.pos-floor .tb:hover .tb-body { fill: url(#tb-g); }
+      .floor.pos-floor .tb:active .tb-body { filter: url(#tb-sh-press); transform: scale(.97); }
+      .floor.pos-floor .tb.busy .tb-body { fill: url(#tb-g-busy); filter: url(#tb-sh-busy); }
+      .floor.pos-floor .tb.busy:active .tb-body { filter: url(#tb-sh-press); }
+      .floor.pos-floor .tb { -webkit-tap-highlight-color: transparent; }
+      @media (prefers-reduced-motion: reduce) { .floor.pos-floor .tb-body { transition: none; } .floor.pos-floor .tb:active .tb-body { transform: none; } }
       .floor .tb-plus { stroke: #a8916f; stroke-width: .12; stroke-linecap: round; pointer-events: none; }
       .floor .tb.dragging .tb-body { stroke-dasharray: .4 .3; }`;
     document.head.appendChild(css);
