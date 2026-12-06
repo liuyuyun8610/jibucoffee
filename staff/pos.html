@@ -1041,8 +1041,9 @@
       F('payWho').textContent = `${o.ticket_no} 號` + (o.table_label ? `・${o.table_label}` : '');
       const quick = [t, ...[100, 500, 1000].map(b => Math.ceil(t / b) * b)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
       F('bigcash').innerHTML = quick.map(v => `<button data-c="${v}">${v === t ? '剛好' : money(v)}</button>`).join('');
-      F('cashIn').value = ''; F('carrierIn').value = ''; F('carrierMsg').textContent = ''; F('lpKey').value = ''; lpState(); F('banIn').value = ''; F('npoIn').value = ''; F('banMsg').textContent = ''; F('npoMsg').textContent = ''; F('invSeg').closest('.inv-row').style.display = invCfg.enabled ? '' : 'none'; F('ivNone').style.display = invCfg.allow_skip ? '' : 'none';
-      setInv(invCfg.allow_skip && !invCfg.default_issue ? 'none' : 'paper'); syncPay();
+      F('cashIn').value = ''; F('carrierIn').value = ''; F('carrierMsg').textContent = ''; F('lpKey').value = ''; lpState(); F('banIn').value = ''; F('npoIn').value = ''; F('banMsg').textContent = ''; F('npoMsg').textContent = ''; F('invSeg').closest('.inv-row').style.display = invCfg.enabled ? '' : 'none'; const canSkip = invCfg.advanced && invCfg.allow_skip;   // 進階設定三層（db/90）
+      F('ivNone').style.display = canSkip ? '' : 'none';
+      setInv(canSkip && !invCfg.default_issue ? 'none' : 'paper'); syncPay();
       F('payForm').style.display = ''; F('payDone').style.display = 'none';
       show('payMask', true);
     }
