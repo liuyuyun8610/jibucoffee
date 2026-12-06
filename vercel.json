@@ -1,5 +1,10 @@
 {
   "functions": {
-    "api/analyze.js": { "maxDuration": 300 }
+    "api/analyze.js": {
+      "maxDuration": 300
+    },
+    "api/sales-analyze.js": {
+      "maxDuration": 300
+    }
   }
 }
