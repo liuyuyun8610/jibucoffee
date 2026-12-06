@@ -41,6 +41,7 @@
     .ev-nav button.on svg { stroke: #8b6f47; }
     .ev-nav button:focus-visible { outline: 2px solid #8b6f47; outline-offset: 1px; }
     .ev-main { min-width: 0; }
+    .embed .ev-nav { top: 12px; }
     .ev-h { margin: 0 0 10px; font: 500 15px var(--f-sans); color: #3b3029; }
     .kv { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 15px; }
     .kv:first-of-type { border-top: 0; }
@@ -79,6 +80,8 @@
   </style>
 </head>
 <body>
+  <script>/* 在後台店務分頁內嵌時（?embed=1）不顯示上方列 */ if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('embed');</script>
+  <style>.embed .topbar { display: none; } .embed body, html.embed body { padding-top: 0; } .embed .wrap { padding-top: 8px; }</style>
   <div class="topbar">
     <div class="brand">一坨咖啡 <small>電子發票</small></div>
     <div class="right"><a href="manage.html#journal" class="who">返回店務</a></div>
@@ -188,7 +191,7 @@
     F('per').innerHTML = opts.map(o => `<option value="${o.y}-${o.p}" ${o.y === cy && o.p === cp ? 'selected' : ''}>${o.y - 1911} 年 ${PN[o.p]}</option>`).join('');
     const cur = () => { const [y, p] = F('per').value.split('-').map(Number); return { y, p }; };
 
-    let amego = [], others = [];
+    let amego = [], others = [], isTest = true;
     const flat = (nodes, out = []) => { (nodes || []).forEach(n => { out.push(n); flat(n.data, out); }); return out; };
     const overlap = (a, b) => a.code === b.code && !(a.end < b.start || b.end < a.start);
     const okBook = (s, e) => /(00|50)$/.test(s) && /(49|99)$/.test(e);
@@ -205,7 +208,7 @@
       others = o || [];
       let err = null;
       if (te) { err = te.message; try { err = (await te.context.json()).error || err; } catch (_) {} }
-      amego = te ? [] : flat(t.data);
+      amego = te ? [] : flat(t.data); isTest = te ? true : !!t.is_test;
       F('mode').textContent = te ? '光貿查不到' : t.is_test ? `測試模式（光貿測試公司 ${t.seller_ban}）` : `正式（統編 ${t.seller_ban}）`;
       F('mode').classList.toggle('real', !te && !t.is_test);
       draw(err);
@@ -219,11 +222,11 @@
       const lv = { 1: '財政部配給', 2: '分給光貿', 3: '使用中' };
       F('amego').innerHTML = err ? `<p style="color:var(--danger)">${esc(err)}</p>`
         : amego.length ? `<table class="tk"><tr><th>層級</th><th>字軌</th><th>起號</th><th>訖號</th><th>用到</th></tr>${amego.map(n => {
-            const hit = n.layer === 2 && others.some(o => overlap({ code: n.code, start: n.start, end: n.end }, { code: o.code, start: o.start_no, end: o.end_no }));
+            const hit = !isTest && n.layer === 2 && others.some(o => overlap({ code: n.code, start: n.start, end: n.end }, { code: o.code, start: o.start_no, end: o.end_no }));
             return `<tr class="${hit ? 'hit' : ''}"><td class="lvl">${lv[n.layer] || ''}</td><td>${esc(n.code)}</td><td>${esc(n.start)}</td><td>${esc(n.end)}</td><td>${esc(n.now || '—')}</td></tr>`; }).join('')}</table>`
         : '<p class="faint">這一期光貿還沒有字軌。到光貿後台「發票字軌列表」匯入分給光貿的那段。</p>';
       F('others').innerHTML = others.length ? `<table class="tk"><tr><th>字軌</th><th>起號</th><th>訖號</th><th></th></tr>${others.map(o => {
-          const hit = mine.some(m => overlap(m, { code: o.code, start: o.start_no, end: o.end_no }));
+          const hit = !isTest && mine.some(m => overlap(m, { code: o.code, start: o.start_no, end: o.end_no }));
           return `<tr class="${hit ? 'hit' : ''}"><td>${esc(o.code)}</td><td>${esc(o.start_no)}</td><td>${esc(o.end_no)}</td><td style="text-align:right"><button class="x" data-del="${o.id}" aria-label="刪除">×</button></td></tr>`; }).join('')}</table>`
         : '<p class="faint">還沒填這一期 iCHEF 的字軌。</p>';
 
@@ -235,6 +238,7 @@
       others.forEach(o => { if (mof.length && !mof.some(f => f.code === o.code && o.start_no >= f.start && o.end_no <= f.end)) notes.push(`iCHEF ${o.code}${o.start_no}–${o.end_no} 不在財政部配給的範圍內，請再核對`); });
       const v = F('verdict');
       if (err) { v.className = 'verdict wait'; v.innerHTML = IC_WAIT + `<div><b>還不能比對</b>${esc(err)}</div>`; }
+      else if (isTest) { v.className = 'verdict wait'; v.innerHTML = IC_WAIT + `<div><b>測試模式，先不比對</b>光貿還沒正式開通，左邊顯示的是光貿「測試公司」的字軌，不是你們的，所以跟 iCHEF 比沒有意義。光貿開通、設好 App Key 後，這裡就會自動用你們真正的字軌比對。${others.length ? '' : '<br>iCHEF 那段可以先填好。'}</div>`; }
       else if (hits.length) { v.className = 'verdict bad'; v.innerHTML = IC_BAD + `<div><b>有重疊，會開出重號發票！</b>${hits.map(esc).join('<br>')}<br>請先停用收銀 App 開發票，到財政部平台重新分配字軌。</div>`; }
       else if (!mine.length || !others.length) { v.className = 'verdict wait'; v.innerHTML = IC_WAIT + `<div><b>資料還不完整</b>${!mine.length ? '光貿這期還沒有字軌。' : ''}${!others.length ? '還沒填 iCHEF 這期的字軌。' : ''}兩邊都有才能比對。</div>`; }
       else if (notes.length) { v.className = 'verdict bad'; v.innerHTML = IC_BAD + `<div><b>沒有重疊，但有地方要核對</b>${notes.map(esc).join('<br>')}</div>`; }
