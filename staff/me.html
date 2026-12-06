@@ -37,6 +37,13 @@
   </style>
 </head>
 <body>
+  <script>/* 收銀 iPad 的「關帳」分頁內嵌（?dc=1）：只顯示大交班 */ if (/[?&]dc=1/.test(location.search)) document.documentElement.classList.add('dconly');</script>
+  <style>
+    .dconly .topbar, .dconly .bottomnav, .dconly [data-pane]:not([data-pane="store"]), .dconly [data-pane="store"] > :not(#dailyCloseCard):not(#dcNoPerm) { display: none !important; }
+    .dconly [data-pane="store"] { display: block !important; }
+    .dconly body { padding-top: 0; padding-bottom: 24px; }
+    .dconly .wrap { max-width: 860px; padding-top: 20px; }
+  </style>
   <div class="topbar">
     <div class="brand">一坨咖啡 <small>STAFF</small></div>
     <div class="right">
@@ -306,6 +313,7 @@
       tickClock(); setInterval(tickClock, 1000);
       const canDaily = me.role === 'owner' || me.can_daily_close;
       if (canDaily) { F('dailyCloseCard').classList.remove('hidden'); initDailyClose(); }
+      else if (document.documentElement.classList.contains('dconly')) F('dailyCloseCard').insertAdjacentHTML('beforebegin', '<p class="faint" id="dcNoPerm" style="text-align:center; padding:40px 0">這個帳號沒有大交班權限，請老闆到後台「員工」開啟。</p>');
       await loadAttendance();
       await loadRequests();
       await loadShiftToday();
