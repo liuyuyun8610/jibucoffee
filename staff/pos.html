@@ -356,7 +356,8 @@
   <div class="pane" id="vSettings" style="display:none">
     <div class="set-tabs" id="setTabs">
       <button class="on" data-s="tables.html">座位區與桌位</button>
-      <button data-s="pos-admin.html">商品・註記・出單機</button>
+      <button data-s="pos-admin.html">商品・註記</button>
+      <button data-s="pos-admin.html?sec=print">出單機</button>
       <button data-s="customers.html">客人資料</button>
     </div>
     <iframe class="set-frame" id="setFrame" title="設定"></iframe>
@@ -1259,7 +1260,7 @@
       if (v === 'orders') loadOrders();
     }
     F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { fromFloor = false; switchView(b.dataset.v); } });
-    F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + '?embed=1'; });
+    F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + (b.dataset.s.includes('?') ? '&' : '?') + 'embed=1'; });
 
     // ── 出單 ──
     let printers = [];
