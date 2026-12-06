@@ -49,6 +49,9 @@
   F('pageFrame').addEventListener('load', () => {
     const fr = F('pageFrame'); let doc; try { doc = fr.contentDocument; } catch (_) { return; }
     if (!doc) return;
+    // 內嵌時讓功能頁吃滿內容寬度、和上面的標題對齊（只在後台內嵌時，收銀 App 的設定內嵌不受影響）
+    if (!doc.getElementById('fullEmbed')) { const st = doc.createElement('style'); st.id = 'fullEmbed';
+      st.textContent = '@media (min-width:1024px){.wrap{max-width:none!important;padding-left:0!important;padding-right:0!important;padding-top:0!important}}'; doc.head.appendChild(st); }
     const fit = () => { fr.style.height = Math.max(doc.documentElement.scrollHeight, window.innerHeight * .7) + 'px'; };
     fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(doc.body);
   });
@@ -61,7 +64,36 @@
     // 全部都是同一排分頁：本頁的、和內嵌的功能頁（不再跳頁、不用按返回）
     F('navItems').innerHTML = items.map(it => `<button class="ni ${isOn(it) ? 'on' : ''}" data-k="${it[0]}" data-v="${it[1]}"${isOn(it) ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`).join('');
     F('navTools').innerHTML = '';
+    renderSide(st, canPos);
   }
+  // ── 桌機版側邊選單：四個分類可展開，裡面是該分類的功能（和上方分頁同一套資料、同一套點擊邏輯）──
+  const GROUPS = [['people', '人事', '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.5-3.4 2.6-5.3 5.5-5.3s5 1.9 5.5 5.3"/><path d="M16 5.8a3 3 0 0 1 0 5.4M18 14c1.6.6 2.6 2.4 2.9 5"/>'],
+    ['finance', '財務', '<path d="M12 3.5v17M16.5 7.5c-.5-1.6-2.2-2.5-4.5-2.5-2.6 0-4.5 1.3-4.5 3.4 0 4.6 9.3 2.3 9.3 7.2 0 2.1-2 3.4-4.8 3.4-2.5 0-4.4-1-4.9-2.9"/>'],
+    ['stock', '庫存', '<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8M12 12v8"/>'],
+    ['store', '店務', '<path d="M4.5 9.5V19.5h15V9.5"/><path d="M3.5 9.5l2-5h13l2 5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5z"/><path d="M10 19.5v-4.5h4v4.5"/>']];
+  const snOpen = new Set(); let snLast = null;
+  function renderSide(st, canPos) {
+    if (!F('snGroups')) return;
+    if (st.group !== snLast) { snOpen.clear(); snOpen.add(st.group); snLast = st.group; }   // 換到新分類時只展開那一類（之後可以自己展開別的）
+    const isOnIn = (g, it) => g === st.group && ((it[0] === 'pane' && st.pane === it[1]) || (it[0] === 'sub' && st.pane === 'people' && st.sub === it[1]) || (it[0] === 'fsub' && st.pane === 'finance' && st.sub === it[1]) || (it[0] === 'link' && st.pane === 'page' && curPage === it[1]));
+    const gName = (GROUPS.find(x => x[0] === st.group) || [])[1] || '', cur = NAV[st.group].find(it => isOnIn(st.group, it));
+    if (F('deskTitle')) F('deskTitle').innerHTML = `<span>${gName}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><b>${cur ? cur[2] : ''}</b>`;
+    F('snGroups').innerHTML = GROUPS.map(([g, name, ic]) => {
+      const open = snOpen.has(g), items = NAV[g].filter(it => it[3] !== 'pos' || canPos);
+      return `<button class="sn-g ${g === st.group ? 'cur' : ''}" data-g="${g}" aria-expanded="${open}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+        <div class="sn-items ${open ? 'open' : ''}">${items.map(it => { const on = isOnIn(g, it); return `<button class="sn-i ni ${on ? 'on' : ''}" data-k="${it[0]}" data-v="${it[1]}"${on ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`; }).join('')}</div>`;
+    }).join('');
+  }
+  F('snGroups') && F('snGroups').addEventListener('click', e => {
+    const gb = e.target.closest('.sn-g');
+    if (gb) { const g = gb.dataset.g; snOpen.has(g) ? snOpen.delete(g) : snOpen.add(g); return renderNav(); }
+    const b = e.target.closest('.sn-i'); if (!b) return;
+    if (b.dataset.k === 'link') return openPage(b.dataset.v);
+    if (b.dataset.k === 'sub') activateTab('people', b.dataset.v);
+    else if (b.dataset.k === 'fsub') activateTab('finance', b.dataset.v);
+    else activateTab(b.dataset.v);
+  });
+  F('snOut') && F('snOut').addEventListener('click', () => F('logout').click());
   document.querySelectorAll('.ng').forEach(b => b.addEventListener('click', () => {
     const g = b.dataset.g, st = navState();
     if (g === st.group) { navGroup = null; return renderNav(); }
@@ -129,7 +161,7 @@
     ME = auth.staff;
     // 收銀設定、桌位管理：測試期只給 can_pos 帳號（db/58）
     renderNav();
-    F('who').textContent = ME.name;
+    F('who').textContent = ME.name; F('snWho').textContent = ME.name; F('snAv').textContent = (ME.name || '').slice(-1);
     F('app').style.opacity = 1;
     const { data: cats } = await sb.from('payroll_categories').select('*').order('created_at');
     categories = cats || [];
