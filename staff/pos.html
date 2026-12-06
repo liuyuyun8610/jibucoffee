@@ -859,7 +859,7 @@
           <span class="no">${o.ticket_no}</span>
           <div><div class="its">${its.map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '') + (i.mods.length ? `（${esc(i.mods.map(m => m.name).join('、'))}）` : '')).join('、')}</div>
             <div class="meta">${hm(o.created_at)}・${o.dine}${o.table_label ? '・' + esc(o.table_label) : ''}・${o.status === 'paid' ? PAY[o.pay_method] + ' ' + hm(o.paid_at) + ' 結帳' : ST[o.status]}${o.status === 'void' ? '：' + esc(o.void_reason) : ''}</div></div>
-          <div class="r"><div>${money(o.total)}</div>${o.status !== 'void' ? `<button class="btn btn-ghost btn-sm" data-oc="${o.id}">${o.pos_customers ? esc(o.pos_customers.name) : '記客人'}</button>` : ''}${o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
+          <div class="r"><div>${money(o.total)}</div>${o.status !== 'void' ? `<button class="btn btn-ghost btn-sm" data-oc="${o.id}">${o.pos_customers ? esc(o.pos_customers.name) : '記客人'}</button>` : ''}${o.status === 'paid' && o.linepay_txn && !o.linepay_refund_txn ? (me.role === 'owner' ? `<button class="btn btn-danger btn-sm" data-refund="${o.id}" data-no="${o.ticket_no}" data-amt="${o.total}">LINE Pay 退款</button>` : '') : o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
         </div>`;
       }).join('') : '<p class="faint">這天還沒有訂單。</p>';
       const rank = {};
@@ -869,6 +869,13 @@
     F('oPick').addEventListener('change', loadOrders);
     F('oList').addEventListener('click', e => {
       const oc = e.target.closest('[data-oc]'); if (oc) return openCust(dayOrders.find(o => o.id === oc.dataset.oc));
+      const rf = e.target.closest('[data-refund]');
+      if (rf) return askReason(`LINE Pay 退款 ${rf.dataset.no} 號・${money(Number(rf.dataset.amt))}`, '全額退回客人的 LINE Pay，這張單會作廢。退款後不能取消。', async r => {
+        rf.disabled = true; rf.textContent = '退款中…';
+        const { data, error } = await sb.functions.invoke('linepay-pay', { body: { action: 'refund', order_id: rf.dataset.refund, reason: r } });
+        if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} rf.disabled = false; rf.textContent = 'LINE Pay 退款'; return toast('沒有退款：' + msg, 'error'); }
+        toast(`已退款 ${money(data.total)}，${data.ticket_no} 號已作廢`); loadOrders();
+      });
       const b = e.target.closest('[data-void]'); if (!b) return;
       askReason(`作廢 ${b.dataset.no} 號`, '已結帳的單作廢後不算營收，現金要記得退給客人。', async r => {
         const { error } = await sb.rpc('pos_void_order', { p_id: b.dataset.void, p_reason: r });

@@ -34,7 +34,7 @@
     .summary { font-size: 16px; line-height: 1.7; color: #3b3029; margin: 0 0 14px; }
     .rec { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
     .rec .d { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
-    .edit-row { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 10px; }
+    .edit-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
     .empty-p { padding: 60px 0; text-align: center; color: var(--ink-faint); }
     @media (max-width: 900px) { .cm, .two, .edit-row { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } .clist { max-height: none; } }
   </style>
@@ -51,11 +51,11 @@
     <p class="faint" style="margin:0 0 14px">收銀時按「記到客人」，這裡就會累積每位客人的習慣。不用問客人名字，店裡自己認得的稱呼就好。</p>
     <div class="cm">
       <div class="card" style="margin:0">
-        <input class="input" id="q" placeholder="搜尋稱呼、特徵或電話" autocomplete="off" />
+        <div style="display:flex; gap:8px"><input class="input" id="q" placeholder="搜尋稱呼、特徵或電話" autocomplete="off" style="flex:1" /><button class="btn btn-primary" id="newBtn">＋ 新增</button></div>
         <div class="faint" id="cnt" style="font-size:12px; margin:8px 0 4px"></div>
         <div class="clist" id="list"></div>
       </div>
-      <div class="card" style="margin:0" id="prof"><div class="empty-p">從左邊選一位客人</div></div>
+      <div class="card" style="margin:0" id="prof"><div class="empty-p">從左邊選一位客人，或按「＋ 新增」先建立熟客</div></div>
     </div>
   </div>
 
@@ -88,6 +88,47 @@
         || '<p class="faint" style="padding:20px 6px">還沒有客人資料。到收銀 App 點餐時按「記到客人」新增。</p>';
     }
     F('q').addEventListener('input', draw);
+
+    // 先建立熟客：一位一位加，或一次貼多位（一行一位：稱呼, 特徵, 電話）
+    const digits = v => String(v || '').replace(/\D/g, '');
+    function newForm() {
+      selId = null; draw();
+      F('prof').innerHTML = `
+        <h2 class="card-h" style="margin-bottom:14px">新增客人</h2>
+        <div class="edit-row">
+          <input class="input" id="nName" maxlength="20" placeholder="稱呼，例：短髮眼鏡小姐、阿哲" />
+          <input class="input" id="nNote" maxlength="60" placeholder="特徵或習慣（選填）" />
+          <input class="input" id="nPhone" type="tel" inputmode="tel" placeholder="電話（選填）" />
+        </div>
+        <button class="btn btn-primary" id="nSave" style="margin-top:10px">新增</button>
+        <h3 class="label" style="margin:26px 0 6px">一次加很多位</h3>
+        <p class="faint" style="margin:0 0 8px">一行一位，用逗號分開：稱呼, 特徵, 電話。特徵和電話可以不填。</p>
+        <textarea class="input" id="nBulk" rows="8" placeholder="阿哲, 常點冰美式\n短髮眼鏡小姐, 帶柴犬, 0912345678\n王小姐"></textarea>
+        <button class="btn btn-primary" id="nBulkSave" style="margin-top:10px">全部新增</button>`;
+      F('nName').focus();
+      F('nSave').onclick = async () => {
+        const r = toRow([F('nName').value, F('nNote').value, F('nPhone').value]); if (!r) return toast('請填稱呼', 'error');
+        const id = await insert([r]); if (id) { await load(); show(id); }
+      };
+      F('nBulkSave').onclick = async () => {
+        const list = F('nBulk').value.split('\n').map(l => toRow(l.split(/[,，、\t]/))).filter(Boolean);
+        if (!list.length) return toast('沒有可以新增的資料', 'error');
+        if (await insert(list)) { toast(`已新增 ${list.length} 位`); F('nBulk').value = ''; load(); }
+      };
+    }
+    function toRow([name, note, phone]) {
+      name = String(name || '').trim().slice(0, 20); if (!name) return null;
+      const p = digits(phone);
+      return { name, note: String(note || '').trim().slice(0, 60) || null, phone: p.length >= 8 ? p : null, visits: 0 };
+    }
+    async function insert(list) {
+      const dup = list.filter(r => r.phone && rows.some(c => c.phone === r.phone));
+      if (dup.length) { toast(`電話已經有人用：${dup.map(r => r.name).join('、')}`, 'error'); return null; }
+      const { data, error } = await sb.from('pos_customers').insert(list).select('id');
+      if (error) { toast(error.code === '23505' ? '有電話已經是別位客人的' : error.message, 'error'); return null; }
+      return data[data.length - 1].id;
+    }
+    F('newBtn').onclick = newForm;
     F('list').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) show(Number(b.dataset.c)); });
 
     // 文字摘要：大多點什麼、通常星期幾幾點來
@@ -138,14 +179,17 @@
         <div class="edit-row">
           <input class="input" id="eName" value="${esc(c.name)}" maxlength="20" placeholder="稱呼" />
           <input class="input" id="eNote" value="${esc(c.note || '')}" maxlength="60" placeholder="特徵或習慣" />
-          <button class="btn btn-primary" id="eSave">儲存</button>
+          <input class="input" id="ePhone" type="tel" inputmode="tel" value="${esc(fmtPhone(c.phone))}" placeholder="電話（選填）" />
         </div>
+        <button class="btn btn-primary" id="eSave" style="margin-top:10px">儲存</button>
         <button class="btn btn-danger btn-sm" id="eDel" style="padding-left:0; margin-top:10px">刪除這位客人</button>`;
       F('eSave').onclick = async () => {
         const name = F('eName').value.trim(), note = F('eNote').value.trim();
         if (!name) return toast('請填稱呼', 'error');
-        const { error } = await sb.from('pos_customers').update({ name, note: note || null }).eq('id', id);
-        if (error) return toast(error.message, 'error');
+        const ph = digits(F('ePhone').value);
+        if (ph && ph.length < 8) return toast('電話太短', 'error');
+        const { error } = await sb.from('pos_customers').update({ name, note: note || null, phone: ph || null }).eq('id', id);
+        if (error) return toast(error.code === '23505' ? '這支電話已經是別位客人的' : error.message, 'error');
         toast('已儲存'); await load(); show(id);
       };
       F('eDel').onclick = async () => {
