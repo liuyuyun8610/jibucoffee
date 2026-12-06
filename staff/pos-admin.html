@@ -14,7 +14,7 @@
     .cat.on { background: rgba(139,111,71,.1); color: var(--accent-deep); font-weight: 500; }
     .cat .n { margin-left: auto; font-size: 12px; color: var(--ink-faint); }
     .cat.off { opacity: .5; }
-    .prow { display: grid; grid-template-columns: 1fr 110px 74px 64px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .prow { display: grid; grid-template-columns: 1fr 110px minmax(120px, 1fr) 52px 64px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
     .prow.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
     .prow.off .input { color: var(--ink-faint); }
     .prow .input { padding: 7px 9px; }
@@ -42,6 +42,44 @@
     .prow2 .input { padding: 7px 9px; }
     .prow2 .mtag { margin: 0 4px 4px 0; }
     .steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.9; color: var(--ink-soft); }
+    :root { --ink-faint: #7a736b; }   /* 淺灰字加深到可讀（同收銀頁） */
+    /* 單品註記 */
+    .nm-open { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 13px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nm-open:hover { background: var(--bg-soft); }
+    .nm-open.none { color: var(--ink-faint); border-style: dashed; }
+    .nm-modal { max-width: 860px; width: 100%; padding: 0; overflow: hidden; }
+    .nm-top { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
+    .nm-top > div:first-child { flex: 1; min-width: 0; }
+    .nm-top .btn-primary { background: #C7C0BB; color: #3b3029; min-height: 44px; padding: 0 22px; }
+    .nm-cols { display: grid; grid-template-columns: 1fr 1fr; min-height: 360px; }
+    .nm-cols > section { padding: 18px 22px 8px; }
+    .nm-cols > section + section { background: #faf7f2; border-left: 1px solid var(--line-soft); }
+    .nm-h { margin: 0 0 12px; font: 500 14px/1.3 var(--f-sans); color: #3b3029; }
+    .nm-list { list-style: none; margin: 0; padding: 0; min-height: 120px; border-radius: 12px; }
+    .nm-list.empty { display: grid; place-items: center; border: 1.5px dashed var(--line); color: var(--ink-faint); font-size: 14px; }
+    .nm-list.over { background: rgba(199,192,187,.18); }
+    .nm-row { display: grid; grid-template-columns: 36px 1fr auto 40px; align-items: center; gap: 4px; min-height: 50px; margin-bottom: 6px; padding: 0 4px; background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(92,72,48,.08), 0 2px 8px rgba(92,72,48,.06); font-size: 15px; color: #3b3029; }
+    .nm-row .g { font-size: 12px; color: var(--ink-faint); margin-left: 6px; }
+    .nm-row .pr { font-variant-numeric: tabular-nums; color: #615C5A; font-size: 14px; padding-right: 4px; }
+    .nm-handle, .nm-x { display: grid; place-items: center; width: 36px; height: 44px; border: 0; background: none; color: #a8916f; cursor: grab; touch-action: none; }
+    .nm-x { cursor: pointer; color: var(--ink-faint); touch-action: manipulation; }
+    .nm-x:hover { color: var(--danger); }
+    .nm-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; vertical-align: -3px; }
+    .nm-x .nm-ico { stroke-width: 1.8; }
+    .nm-ph { height: 50px; margin-bottom: 6px; border-radius: 10px; border: 1.5px dashed #C7C0BB; background: rgba(199,192,187,.12); }
+    .nm-row.lift { opacity: .35; }
+    .nm-ghost { position: fixed; z-index: 100; pointer-events: none; margin: 0; box-shadow: 0 4px 10px rgba(92,72,48,.16), 0 14px 32px rgba(92,72,48,.2); transform: scale(1.02); }
+    .nm-grp { margin-bottom: 14px; }
+    .nm-grp .lbl { font-size: 12px; color: var(--ink-faint); margin-bottom: 6px; }
+    .nm-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 6px 6px 0; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font: 15px var(--f-sans); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .nm-chip small { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .nm-chip.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; }
+    .nm-chip.on small { color: #5a4f47; }
+    .nm-chip.off { opacity: .45; }
+    .nm-hint { margin: 10px 0 12px; font-size: 12px; color: var(--ink-faint); line-height: 1.6; }
+    .nm-foot { display: flex; justify-content: flex-end; padding: 12px 22px; border-top: 1px solid var(--line-soft); }
+    @media (max-width: 800px) { .nm-cols { grid-template-columns: 1fr; } .nm-cols > section + section { border-left: 0; border-top: 1px solid var(--line-soft); } }
     @media (max-width: 800px) { .pa { grid-template-columns: 1fr; } .mrow { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
@@ -60,7 +98,7 @@
   <div class="wrap" id="app" style="opacity:0; max-width:1100px">
     <div class="tabs" id="secTabs">
       <button class="tab active" data-s="prod">商品</button>
-      <button class="tab" data-s="mods">加價選項</button>
+      <button class="tab" data-s="mods">註記設定</button>
       <button class="tab" data-s="recipe">配方用量</button>
       <button class="tab" data-s="print">出單機</button>
     </div>
@@ -81,7 +119,7 @@
             <button class="btn btn-ghost btn-sm" id="catUp">分類上移</button>
             <button class="btn btn-ghost btn-sm" id="catDown">分類下移</button>
           </div>
-          <div class="prow head"><span>品名</span><span>價格（空白＝時價）</span><span>上架</span><span>排序</span><span></span></div>
+          <div class="prow head"><span>品名</span><span>價格（空白＝時價）</span><span>註記</span><span>上架</span><span>排序</span></div>
           <div id="prods"></div>
           <button class="btn btn-primary btn-sm" id="addProd" style="margin-top:12px">＋ 新增品項</button>
         </div>
@@ -127,11 +165,35 @@
     <!-- 加價選項 -->
     <div id="sMods" style="display:none">
       <div class="card">
-        <p class="faint" style="margin-top:0">結帳點品項時可以選的加價或註記。「同一組」只能選一個（例：熱／冰）。適用分類沒勾＝全部品項都能選。</p>
-        <div class="mrow head"><span>組別</span><span>名稱</span><span>加價</span><span>適用分類</span><span>啟用</span><span></span></div>
+        <p class="faint" style="margin-top:0">這裡是全部註記的總表。每個品項要用哪幾個，到「商品」按品項旁的註記設定。同一組只能選一個（例：熱／冰）；金額可以填負的（例：自備杯 −5）。</p>
+        <div class="mrow head"><span>組別</span><span>名稱</span><span>加減價</span><span>用在</span><span>啟用</span><span></span></div>
         <div id="mods"></div>
         <button class="btn btn-primary btn-sm" id="addMod" style="margin-top:12px">＋ 新增選項</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 單品註記：左邊＝這個品項用的（可拖曳排序），右邊＝全部註記（點一下或拖過去加入） -->
+  <div class="modal-mask" id="nmMask">
+    <div class="modal nm-modal">
+      <div class="nm-top">
+        <div><h3 class="modal-h" style="margin:0" id="nmTitle"></h3><div class="faint" id="nmSub" style="font-size:13px; margin-top:2px"></div></div>
+        <span class="saved" id="nmSaved"></span>
+        <button class="btn btn-primary" id="nmDone">完成</button>
+      </div>
+      <div class="nm-cols">
+        <section>
+          <h4 class="nm-h">這個品項的註記 <span class="faint" id="nmCount"></span></h4>
+          <ol class="nm-list" id="nmList"></ol>
+          <p class="nm-hint">按住 <svg class="nm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h.01M8 12h.01M8 17h.01M16 7h.01M16 12h.01M16 17h.01"/></svg> 上下拖曳調整順序；收銀點餐時照這個順序顯示。</p>
+        </section>
+        <section>
+          <h4 class="nm-h">全部註記</h4>
+          <div id="nmPool"></div>
+          <p class="nm-hint">點一下加入或拿掉，也可以直接拖到左邊。要新增註記，到「註記設定」。</p>
+        </section>
+      </div>
+      <div class="nm-foot"><button class="btn btn-ghost btn-sm" id="nmCopy"></button></div>
     </div>
   </div>
 
@@ -146,17 +208,18 @@
     if (!auth.staff.can_pos) { location.replace(auth.staff.role === 'owner' ? 'manage.html' : 'me.html'); return; }   // 收銀測試期只開給 can_pos 帳號
     const F = id => document.getElementById(id);
     const flash = (m = '已儲存') => { F('saved').textContent = m; clearTimeout(flash.t); flash.t = setTimeout(() => F('saved').textContent = '', 1800); };
-    const GROUPS = { temp: '溫度', milk: '奶', extra: '加點', sugar: '甜度', ice: '冰量' };
-    let cats = [], prods = [], mods = [], catId = null;
+    const GROUPS = { temp: '溫度', milk: '奶', extra: '加點', sugar: '甜度', ice: '冰量', note: '其他' };
+    let cats = [], prods = [], mods = [], pmods = [], catId = null;
 
     async function load() {
-      const [c, p, m] = await Promise.all([
+      const [c, p, m, pm] = await Promise.all([
         sb.from('pos_categories').select('*').order('sort_order').order('id'),
         sb.from('pos_products').select('*').order('sort_order').order('id'),
         sb.from('pos_modifiers').select('*').order('sort_order').order('id'),
+        sb.from('pos_product_modifiers').select('*').order('sort_order'),
       ]);
-      const err = c.error || p.error || m.error; if (err) { toast(err.message, 'error'); return; }
-      cats = c.data; prods = p.data; mods = m.data;
+      const err = c.error || p.error || m.error || pm.error; if (err) { toast(err.message, 'error'); return; }
+      cats = c.data; prods = p.data; mods = m.data; pmods = pm.data;
       if (!cats.find(x => x.id === catId)) catId = cats[0] && cats[0].id;
     }
     async function save(table, id, patch, obj) {
@@ -184,9 +247,9 @@
       F('prods').innerHTML = list.map((p, k) => `<div class="prow ${p.is_active ? '' : 'off'}" data-p="${p.id}">
           <input class="input" data-f="name" value="${esc(p.name)}" />
           <input class="input" data-f="price" type="number" inputmode="numeric" min="0" value="${p.price == null ? '' : p.price}" placeholder="時價" />
+          <button class="nm-open" data-act="notes" title="設定這個品項的註記">${notesSummary(p)}</button>
           <button class="sw ${p.is_active ? 'on' : ''}" data-act="on" aria-label="上架"></button>
           <span class="mv"><button data-act="up" aria-label="上移">↑</button><button data-act="down" aria-label="下移">↓</button></span>
-          <span></span>
         </div>`).join('') || '<p class="faint">這個分類還沒有品項。</p>';
     }
     F('cats').addEventListener('click', e => { const r = e.target.closest('[data-c]'); if (!r) return; catId = Number(r.dataset.c); renderProd(); });
@@ -209,6 +272,7 @@
     F('prods').addEventListener('click', async e => {
       const b = e.target.closest('[data-act]'), row = e.target.closest('[data-p]'); if (!b || !row) return;
       const p = prods.find(x => x.id === Number(row.dataset.p)), list = inCat(), i = list.indexOf(p);
+      if (b.dataset.act === 'notes') return openNotes(p);
       if (b.dataset.act === 'on') await save('pos_products', p.id, { is_active: !p.is_active }, p);
       if (b.dataset.act === 'up') await reorder('pos_products', list, i, -1);
       if (b.dataset.act === 'down') await reorder('pos_products', list, i, 1);
@@ -228,8 +292,8 @@
       F('mods').innerHTML = mods.map(m => `<div class="mrow" data-m="${m.id}">
           <select class="input" data-f="group_key">${Object.entries(GROUPS).map(([k, n]) => `<option value="${k}" ${m.group_key === k ? 'selected' : ''}>${n}</option>`).join('')}${GROUPS[m.group_key] ? '' : `<option value="${esc(m.group_key)}" selected>${esc(m.group_key)}</option>`}</select>
           <input class="input" data-f="name" value="${esc(m.name)}" />
-          <input class="input" data-f="price" type="number" inputmode="numeric" min="0" value="${m.price}" />
-          <div>${cats.filter(c => c.is_active).map(c => `<span class="mtag ${(m.applies_to || []).includes(c.key) ? 'on' : ''}" data-ck="${esc(c.key)}">${esc(c.name)}</span>`).join('')}</div>
+          <input class="input" data-f="price" type="number" inputmode="numeric" min="-500" max="500" value="${m.price}" />
+          <span class="faint">${usedBy(m.id)} 個品項</span>
           <button class="sw ${m.is_active ? 'on' : ''}" data-act="on" aria-label="啟用"></button>
           <span></span>
         </div>`).join('') || '<p class="faint">還沒有加價選項。</p>';
@@ -238,7 +302,7 @@
       const row = e.target.closest('[data-m]'), f = e.target.dataset.f; if (!row || !f) return;
       const m = mods.find(x => x.id === Number(row.dataset.m));
       if (f === 'name') { const v = e.target.value.trim(); if (!v) { e.target.value = m.name; return; } await save('pos_modifiers', m.id, { name: v }, m); }
-      if (f === 'price') { const v = Math.round(Number(e.target.value)); if (!(v >= 0)) { e.target.value = m.price; return; } await save('pos_modifiers', m.id, { price: v }, m); }
+      if (f === 'price') { const v = Math.round(Number(e.target.value)); if (!(v >= -500 && v <= 500)) { e.target.value = m.price; return; } await save('pos_modifiers', m.id, { price: v }, m); }
       if (f === 'group_key') await save('pos_modifiers', m.id, { group_key: e.target.value }, m);
     });
     F('mods').addEventListener('click', async e => {
@@ -250,11 +314,131 @@
       if (b && b.dataset.act === 'on') { await save('pos_modifiers', m.id, { is_active: !m.is_active }, m); renderMods(); }
     });
     F('addMod').onclick = async () => {
-      const name = prompt('選項名稱（例：半糖、加珍珠）'); if (!name || !name.trim()) return;
+      const name = prompt('註記名稱（例：少冰、自備杯、去冰）'); if (!name || !name.trim()) return;
       const { data, error } = await sb.from('pos_modifiers').insert({ group_key: 'extra', name: name.trim(), price: 0, sort_order: (mods.length + 1) * 10 }).select().single();
       if (error) return toast(error.message, 'error');
       mods.push(data); renderMods(); flash();
     };
+
+    // ── 單品註記（db/72）──
+    const signed = n => n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '';
+    const usedBy = mid => prods.filter(p => p.mods_custom ? pmods.some(r => r.product_id === p.id && r.modifier_id === mid) : (() => { const m = mods.find(x => x.id === mid), c = cats.find(x => x.id === p.category_id); return m && (!m.applies_to || (c && m.applies_to.includes(c.key))); })()).length;
+    function notesOf(p) {   // 這個品項目前的註記（依順序）
+      if (p.mods_custom) return pmods.filter(r => r.product_id === p.id).sort((a, b) => a.sort_order - b.sort_order).map(r => mods.find(m => m.id === r.modifier_id)).filter(Boolean);
+      const c = cats.find(x => x.id === p.category_id);
+      return mods.filter(m => m.is_active && (!m.applies_to || (c && m.applies_to.includes(c.key))));
+    }
+    function notesSummary(p) {
+      const ns = notesOf(p);
+      return ns.length ? esc(ns.map(m => m.name).join('・')) : '<span class="faint">沒有註記・設定</span>';
+    }
+    const IC_GRIP = '<svg class="nm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"/></svg>';
+    const IC_X = '<svg class="nm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+    let nmProd = null, nmIds = [];
+    function openNotes(p) {
+      nmProd = p; nmIds = notesOf(p).map(m => m.id);
+      F('nmTitle').textContent = p.name;
+      const c = cats.find(x => x.id === p.category_id);
+      F('nmSub').textContent = (c ? c.name + '・' : '') + (p.price == null ? '時價' : '$' + p.price);
+      const others = prods.filter(x => x.category_id === p.category_id && x.id !== p.id).length;
+      F('nmCopy').textContent = others ? `把這組註記套用到「${c ? c.name : ''}」其他 ${others} 個品項` : '';
+      F('nmCopy').style.display = others ? '' : 'none';
+      F('nmSaved').textContent = '';
+      drawNotes(); F('nmMask').classList.add('show');
+    }
+    function drawNotes() {
+      const list = nmIds.map(id => mods.find(m => m.id === id)).filter(Boolean);
+      F('nmList').classList.toggle('empty', !list.length);
+      F('nmList').innerHTML = list.length ? list.map(m => `<li class="nm-row" data-id="${m.id}">
+          <button class="nm-handle" data-grip aria-label="拖曳排序">${IC_GRIP}</button>
+          <span>${esc(m.name)}<span class="g">${esc(GROUPS[m.group_key] || m.group_key)}</span></span>
+          <span class="pr">${m.price ? signed(m.price) : ''}</span>
+          <button class="nm-x" data-rm="${m.id}" aria-label="拿掉 ${esc(m.name)}">${IC_X}</button></li>`).join('')
+        : '還沒有註記：點右邊的註記加入，或拖過來';
+      F('nmCount').textContent = list.length ? `${list.length} 個` : '';
+      const byG = {}; mods.forEach(m => (byG[m.group_key] = byG[m.group_key] || []).push(m));
+      F('nmPool').innerHTML = Object.entries(byG).map(([g, ms]) => `<div class="nm-grp"><div class="lbl">${esc(GROUPS[g] || g)}${g === 'temp' ? '（只能選一個）' : ''}</div>${ms.map(m =>
+        `<button class="nm-chip ${nmIds.includes(m.id) ? 'on' : ''} ${m.is_active ? '' : 'off'}" data-chip="${m.id}" aria-pressed="${nmIds.includes(m.id)}">${esc(m.name)}${m.price ? `<small>${signed(m.price)}</small>` : ''}</button>`).join('')}</div>`).join('')
+        || '<p class="faint">還沒有註記，先到「註記設定」新增。</p>';
+    }
+    // 存：整組換掉（先刪再寫），並標記這個品項已自訂
+    let nmSaving = Promise.resolve();
+    function saveNotes(prod = nmProd, ids = nmIds.slice()) {
+      nmSaving = nmSaving.then(async () => {
+        const d = await sb.from('pos_product_modifiers').delete().eq('product_id', prod.id);
+        if (d.error) return toast(d.error.message, 'error');
+        if (ids.length) { const r = await sb.from('pos_product_modifiers').insert(ids.map((id, k) => ({ product_id: prod.id, modifier_id: id, sort_order: (k + 1) * 10 }))); if (r.error) return toast(r.error.message, 'error'); }
+        if (!prod.mods_custom) await save('pos_products', prod.id, { mods_custom: true }, prod);
+        pmods = pmods.filter(r => r.product_id !== prod.id).concat(ids.map((id, k) => ({ product_id: prod.id, modifier_id: id, sort_order: (k + 1) * 10 })));
+        F('nmSaved').textContent = '已儲存'; clearTimeout(saveNotes.t); saveNotes.t = setTimeout(() => F('nmSaved').textContent = '', 1600);
+      });
+      return nmSaving;
+    }
+    function setIds(ids) { nmIds = ids; drawNotes(); saveNotes(); }
+    function toggleNote(id) {
+      if (nmIds.includes(id)) return setIds(nmIds.filter(x => x !== id));
+      const m = mods.find(x => x.id === id);
+      setIds([...nmIds, id]);
+      if (m.group_key === 'temp' && nmIds.filter(x => (mods.find(y => y.id === x) || {}).group_key === 'temp').length === 1) F('nmSaved').textContent = '只有一種溫度：點餐時會自動帶入';
+    }
+    F('nmList').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) setIds(nmIds.filter(x => x !== Number(b.dataset.rm))); });
+    F('nmDone').onclick = async () => { await nmSaving; F('nmMask').classList.remove('show'); renderProd(); };
+    F('nmMask').addEventListener('click', e => { if (e.target === F('nmMask')) F('nmDone').onclick(); });
+    F('nmCopy').onclick = async () => {
+      const c = cats.find(x => x.id === nmProd.category_id), others = prods.filter(x => x.category_id === nmProd.category_id && x.id !== nmProd.id);
+      if (!confirm(`「${c.name}」其他 ${others.length} 個品項的註記都會換成跟「${nmProd.name}」一樣，確定？`)) return;
+      for (const p of others) await saveNotes(p, nmIds.slice());
+      toast(`已套用到 ${others.length} 個品項`); renderProd();
+    };
+
+    // 拖曳（手指、滑鼠都可以）：右邊的註記拖進左邊＝加入；左邊按住握把上下拖＝排序
+    let drag = null;
+    function dropIndex(y) {
+      const rows = [...F('nmList').querySelectorAll('.nm-row:not(.lift)')];
+      for (let i = 0; i < rows.length; i++) { const r = rows[i].getBoundingClientRect(); if (y < r.top + r.height / 2) return i; }
+      return rows.length;
+    }
+    function overList(x, y) { const r = F('nmList').getBoundingClientRect(); return x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 30 && y <= r.bottom + 50; }
+    document.addEventListener('pointerdown', e => {
+      const grip = e.target.closest('#nmList [data-grip]'), chip = e.target.closest('#nmPool [data-chip]');
+      if (!grip && !chip) return;
+      const el = grip ? grip.closest('.nm-row') : chip;
+      drag = { id: Number(grip ? el.dataset.id : chip.dataset.chip), from: grip ? 'list' : 'pool', el, x0: e.clientX, y0: e.clientY, on: false };
+      el.setPointerCapture && el.setPointerCapture(e.pointerId);
+    });
+    document.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!drag.on) {
+        if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+        drag.on = true; const r = drag.el.getBoundingClientRect();
+        drag.dx = drag.x0 - r.left; drag.dy = drag.y0 - r.top;
+        drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add('nm-ghost'); drag.ghost.style.width = r.width + 'px';
+        document.body.appendChild(drag.ghost);
+        if (drag.from === 'list') drag.el.classList.add('lift');
+        drag.ph = document.createElement('li'); drag.ph.className = 'nm-ph';
+      }
+      e.preventDefault();
+      drag.ghost.style.left = (e.clientX - drag.dx) + 'px'; drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+      const inList = overList(e.clientX, e.clientY);
+      F('nmList').classList.toggle('over', inList && drag.from === 'pool');
+      if (inList) {
+        F('nmList').classList.remove('empty'); if (!F('nmList').querySelector('.nm-row')) F('nmList').textContent = '';
+        const rows = [...F('nmList').querySelectorAll('.nm-row:not(.lift)')], i = dropIndex(e.clientY);
+        rows[i] ? F('nmList').insertBefore(drag.ph, rows[i]) : F('nmList').appendChild(drag.ph);
+      } else drag.ph.remove();
+    }, { passive: false });
+    document.addEventListener('pointerup', e => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      if (!d.on) { if (d.from === 'pool') toggleNote(d.id); return; }   // 沒拖動＝點一下
+      d.ghost.remove(); F('nmList').classList.remove('over');
+      if (!d.ph.isConnected) { drawNotes(); return; }                    // 放在外面＝不變
+      const before = [...F('nmList').children].filter(x => x.classList.contains('nm-row') && !x.classList.contains('lift') || x === d.ph);
+      const at = before.indexOf(d.ph);
+      const ids = nmIds.filter(x => x !== d.id); ids.splice(at, 0, d.id);
+      d.ph.remove(); setIds(ids);
+    });
+    document.addEventListener('pointercancel', () => { if (drag && drag.on) { drag.ghost.remove(); drag.ph.remove(); drawNotes(); } drag = null; });
 
     // ── 切換 ──
     F('secTabs').addEventListener('click', e => {
@@ -377,6 +561,16 @@
     });
 
     await load(); renderProd();
+    // 收銀 App「設定」：出單機是自己一個頁籤（?sec=print），商品・註記那頁就不放出單機
+    // 商品、註記、配方只能在電腦後台改；iPad 收銀 App 只開放出單機設定
+    if (/JibuPOS/.test(navigator.userAgent) && !/[?&]sec=print/.test(location.search)) {
+      F('app').innerHTML = '<div class="card" style="text-align:center; padding:48px 20px"><h2 class="card-h">請在電腦後台修改</h2><p class="faint" style="margin:6px 0 0">商品、註記、配方用量只能在電腦上的「店務 → 收銀設定」修改，改完收銀會馬上更新。</p></div>';
+      F('app').style.opacity = 1; return;
+    }
+    if (/[?&]embed=1/.test(location.search)) {
+      const toPrint = /[?&]sec=print/.test(location.search), pb = F('secTabs').querySelector('[data-s="print"]');
+      if (toPrint) { pb.click(); F('secTabs').style.display = 'none'; } else pb.style.display = 'none';
+    }
     if (location.hash === '#recipe') F('secTabs').querySelector('[data-s="recipe"]').click();
     F('app').style.opacity = 1;
   })();

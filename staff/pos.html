@@ -23,6 +23,43 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .det-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+    .det-tools .sub-btn { margin: 0; }
+    .sp-row { display: grid; grid-template-columns: 1fr auto 150px; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .sp-row .nm { font-size: 16px; color: #3b3029; }
+    .sp-row .md { grid-column: 1 / 2; font-size: 12px; color: var(--ink-faint); margin-top: -2px; }
+    .sp-row .pr { font-variant-numeric: tabular-nums; color: #615C5A; }
+    .sp-row.on { background: linear-gradient(90deg, rgba(199,192,187,.22), transparent); }
+    .sp-step { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; font: 700 17px var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; }
+    .sp-step button { height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #615C5A; font-size: 20px; cursor: pointer; }
+    .sp-step button:disabled { opacity: .35; cursor: default; }
+    .sp-step small { display: block; font: 400 11px var(--f-sans); color: var(--ink-faint); }
+    .split-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .split-sum > div { background: #f6f1ea; border-radius: 12px; padding: 10px 14px; }
+    .split-sum .k { display: block; font-size: 12px; color: var(--ink-faint); }
+    .split-sum b { font: 700 22px var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; }
+    .det-empty { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: #f6f1ea; color: #615C5A; font-size: 14px; }
+    .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
+    .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
+    .rs-chips button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
+    /* 點餐彈窗：從桌位點＋，點餐畫面浮在桌位圖上，送單後回到桌位 */
+    .sheet-mask { position: fixed; inset: 0; z-index: 44; background: rgba(46,34,22,.32); display: none; }
+    .sheet-mask.show { display: block; animation: sheetFade .18s ease-out; }
+    .pos.as-sheet { position: fixed; z-index: 45; top: calc(16px + env(safe-area-inset-top)); bottom: 16px; left: 104px; right: 16px; height: auto;
+      background: var(--bg); border-radius: 18px; overflow: hidden; box-shadow: 0 2px 6px rgba(46,34,22,.12), 0 18px 48px rgba(46,34,22,.22); animation: sheetIn .22s cubic-bezier(.2,.8,.2,1); }
+    .sheet-x { display: none; }
+    .pos.as-sheet .sheet-x { display: inline-flex; }
+    @keyframes sheetIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+    @keyframes sheetFade { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .pos.as-sheet, .sheet-mask.show { animation: none; } }
+    .fl-wrap { display: grid; grid-template-columns: 1fr 280px; gap: 18px; padding: 20px 24px; align-items: start; }
+    .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 12px; }
+    .fl-side { padding-top: 56px; }   /* 外帶按鈕上緣對齊桌位圖 */
+    .fl-main .floor { background: #f7f3ed; border-radius: 16px; }
+    .fl-loose { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; width: 100%; min-height: 56px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #615C5A; font-family: var(--f-sans); text-align: left; cursor: pointer; }
+    .fl-loose .no { font-size: 22px; font-weight: 700; color: #3b3029; font-variant-numeric: tabular-nums; }
+    .fl-loose .amt { font-weight: 700; font-variant-numeric: tabular-nums; color: #3b3029; }
+    .fl-loose small { grid-column: 2 / -1; color: var(--ink-faint); font-size: 12px; }
     .cust-list { max-height: 46vh; overflow: auto; margin-top: 10px; }
     .cust-list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; text-align: left; min-height: 56px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 16px; cursor: pointer; }
     .cust-list button.on { background: #f1ede9; }
@@ -207,7 +244,8 @@
   <!-- 12/06 使用者指定：功能列改成最左側直立 bar，SVG 圖示＋下方中文（Noto Sans TC Medium） -->
   <nav class="side" id="viewTabs" aria-label="收銀功能">
     <img class="side-logo" src="../logo.png" alt="一坨咖啡" />
-    <button class="sb active" data-v="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15.5z"/><path d="M16 12h1.3a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4.5c-.8 1 .8 2 0 3M12 4.5c-.8 1 .8 2 0 3"/></svg><span>點餐</span></button>
+    <button class="sb active" data-v="floor"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>桌位</span></button>
+    <button class="sb" data-v="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15.5z"/><path d="M16 12h1.3a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4.5c-.8 1 .8 2 0 3M12 4.5c-.8 1 .8 2 0 3"/></svg><span>點餐</span></button>
     <button class="sb" data-v="open"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11v15l-1.9-1.2-1.9 1.2-1.7-1.2-1.7 1.2-1.9-1.2-1.9 1.2z"/><path d="M9.5 9h5M9.5 12.5h5M9.5 16h2.5"/></svg><span>未結帳</span><i class="badge-n hidden" id="openN"></i></button>
     <button class="sb" data-v="wait"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.8" r="2.8"/><path d="M4.5 19c.5-3 2.2-4.6 4.5-4.6s4 1.6 4.5 4.6"/><circle cx="16.6" cy="9.3" r="2.3"/><path d="M15.2 14.6c2.3-.4 3.9.9 4.3 3.9"/></svg><span>候位</span><i class="badge-n hidden" id="waitN"></i></button>
     <button class="sb" data-v="orders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 15.5v-3M12 15.5v-6.5M15.5 15.5v-4.5"/></svg><span>今日訂單</span></button>
@@ -217,14 +255,34 @@
   </nav>
   <main class="main">
   <div id="app" style="opacity:0">
-    <!-- 點餐 -->
-    <div class="pos" id="vPos">
+    <!-- 桌位（首頁）：客人自己選位，坐下後再來點；結帳也從這裡看是哪一桌 -->
+    <div class="pane" id="vFloor">
+      <div class="fl-wrap">
+        <div class="fl-main">
+          <div class="fl-head">
+            <h2 class="card-h" style="margin:0">桌位 <span class="faint" id="flSum"></span></h2>
+            <div class="tabs" id="flAreas" style="margin:0; border:0"></div>
+          </div>
+          <svg class="floor" id="flFloor"></svg>
+          <p class="faint" style="margin:8px 0 0">點空桌（＋）幫那桌點餐；深色＝還沒結帳，點一下看單、加點或結帳。</p>
+        </div>
+        <div class="fl-side">
+          <button class="pay-btn" id="flTakeout" style="margin:0">外帶</button>
+          <h3 class="label" style="margin:18px 0 8px">不在桌上的未結帳</h3>
+          <div id="flLoose"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 點餐（從桌位點＋時以彈窗呈現，背景留著桌位圖）-->
+    <div class="sheet-mask" id="sheetMask"></div>
+    <div class="pos" id="vPos" style="display:none">
       <div class="pos-left">
         <div class="cats"><div class="tabs" id="catTabs"></div></div>
         <div class="items" id="items"></div>
       </div>
       <div class="pos-right">
-        <div class="cart-h"><span class="t" id="cartTitle">新點單</span><button class="btn btn-ghost btn-sm" id="clearCart">清空</button></div>
+        <div class="cart-h"><span class="t" id="cartTitle">新點單</span><span style="display:flex; gap:6px"><button class="btn btn-ghost btn-sm" id="clearCart">清空</button><button class="btn btn-ghost btn-sm sheet-x" id="sheetClose">關閉</button></span></div>
         <div class="addto hidden" id="addto"><span id="addtoTxt"></span><button id="addtoCancel">改成新點單</button></div>
         <div class="cart" id="cart"></div>
         <div class="cart-f">
@@ -300,7 +358,7 @@
   <div class="pane" id="vSettings" style="display:none">
     <div class="set-tabs" id="setTabs">
       <button class="on" data-s="tables.html">座位區與桌位</button>
-      <button data-s="pos-admin.html">商品・加價選項・出單機</button>
+      <button data-s="pos-admin.html?sec=print">出單機</button>
       <button data-s="customers.html">客人資料</button>
     </div>
     <iframe class="set-frame" id="setFrame" title="設定"></iframe>
@@ -356,6 +414,44 @@
     </div>
   </div>
 
+  <!-- 拆單：選要分開結帳的品項（可拆部分數量）→ 同桌新單 -->
+  <div class="modal-mask" id="splitMask">
+    <div class="modal" style="max-width:560px">
+      <h3 class="modal-h" id="splitTitle" style="margin-bottom:4px"></h3>
+      <p class="faint" style="margin:0 0 12px">選要分開結帳的品項，會變成同一桌的另一張單（新的取餐號）。</p>
+      <div id="splitLines"></div>
+      <div class="split-sum"><div><span class="k">留在原單</span><b id="splitKeep"></b></div><div><span class="k">新單</span><b id="splitNew"></b></div></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button class="btn btn-ghost" id="splitCancel">取消</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost" id="splitGo">拆成新單</button>
+        <button class="btn btn-primary" id="splitPay">拆出並結帳</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 併單：選另一張未結帳的單併進來 -->
+  <div class="modal-mask" id="mergeMask">
+    <div class="modal" style="max-width:460px">
+      <h3 class="modal-h" id="mergeTitle" style="margin-bottom:4px"></h3>
+      <p class="faint" style="margin:0 0 12px">點一張單，它的品項會搬進來，那張單標成「已併入」。</p>
+      <div id="mergeList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px"><button class="btn btn-ghost" id="mergeCancel">取消</button></div>
+    </div>
+  </div>
+
+  <!-- 一桌有多張未結帳單時選一張 -->
+  <div class="modal-mask" id="flPickMask">
+    <div class="modal" style="max-width:420px">
+      <h3 class="modal-h" id="flPickTitle"></h3>
+      <div id="flPickList"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px">
+        <button class="btn btn-ghost" id="flPickNew">這桌開新單</button>
+        <button class="btn btn-ghost" id="flPickCancel">取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 送單完成 -->
   <div class="modal-mask" id="sentMask">
     <div class="modal" style="max-width:380px; text-align:center">
@@ -374,6 +470,7 @@
       <button class="sub-btn" id="detCust" style="margin:10px 0 4px"></button>
       <div id="detLines"></div>
       <div class="sum" style="margin-top:14px"><span class="k">應收</span><span class="v" id="detTotal"></span></div>
+      <div class="det-tools"><button class="sub-btn" id="detSplit">拆單・分開結帳</button><button class="sub-btn" id="detMerge">併單</button></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap">
         <button class="btn btn-danger" id="detVoid">整筆作廢</button>
         <span style="flex:1"></span>
@@ -447,7 +544,9 @@
     <div class="modal" style="max-width:420px">
       <h3 class="modal-h" id="reasonTitle"></h3>
       <p class="faint" id="reasonHint" style="margin-top:-8px"></p>
-      <div class="field"><label class="label">原因</label><input class="input" id="reasonIn" placeholder="例：點錯、客人取消" /></div>
+      <div class="field"><label class="label">原因</label>
+        <div class="rs-chips" id="reasonChips"><button type="button" data-r="客人取消">客人取消</button><button type="button" data-r="點錯">點錯</button></div>
+        <input class="input" id="reasonIn" placeholder="其他原因可以自己打" /></div>
       <div style="display:flex; gap:8px; justify-content:flex-end">
         <button class="btn btn-ghost" id="reasonCancel">取消</button>
         <button class="btn btn-primary" id="reasonOk" style="background:var(--danger)">確定</button>
@@ -477,17 +576,49 @@
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
     const show = (id, on) => F(id).classList.toggle('show', on);
 
-    // ── 資料 ──
-    const [{ data: cats }, { data: items }, { data: mods, error: modErr }] = await Promise.all([
-      sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
-      sb.from('pos_products').select('id,category_id,name,price').eq('is_active', true).order('sort_order'),
-      sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
-    ]);
+    // ── 資料 ──（菜單、註記在後台改了會自動重新載入：回到 App、離開設定、每 2 分鐘）
+    let cats = [], items = [], mods = [], pmods = [], catKey = {}, modById = {}, pmBy = {}, menuAt = 0;
+    async function loadMenu() {
+      const [c, it, m, pm] = await Promise.all([
+        sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
+        sb.from('pos_products').select('id,category_id,name,price,mods_custom').eq('is_active', true).order('sort_order'),
+        sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
+        sb.from('pos_product_modifiers').select('product_id,modifier_id,sort_order').order('sort_order'),
+      ]);
+      const err = c.error || it.error || m.error || pm.error; if (err) return err;
+      cats = c.data; items = it.data; mods = m.data; pmods = pm.data; menuAt = Date.now();
+      catKey = Object.fromEntries(cats.map(x => [x.id, x.key]));
+      modById = Object.fromEntries(mods.map(x => [x.id, x])); pmBy = {};
+      pmods.forEach(r => (pmBy[r.product_id] = pmBy[r.product_id] || []).push(r));
+      return null;
+    }
+    const modErr = await loadMenu();
     if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = `<p class="muted">${esc(modErr.message)}</p>`; return; }
     const priceOf = it => it.price == null ? null : Number(it.price);   // null＝時價
-    const catKey = Object.fromEntries(cats.map(c => [c.id, c.key]));
-    const modsFor = it => (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
+    // 品項的註記：後台「註記設定」有幫這個品項選過就照選的（含順序），沒選過沿用舊的適用分類（db/72）
+    const modsFor = it => it.mods_custom ? (pmBy[it.id] || []).map(r => modById[r.modifier_id]).filter(Boolean)
+      : (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
+    const signed = n => n > 0 ? ' +' + n : n < 0 ? ' −' + Math.abs(n) : '';
     let curCat = cats[0] && cats[0].id;
+    // 重新載入菜單（點餐中、選項視窗開著時不動，避免畫面跳）
+    let menuDirty = false;
+    async function refreshMenu(force) {
+      if (!force && Date.now() - menuAt < 20000) return;
+      if (document.querySelector('#optMask.show')) { menuDirty = true; return; }   // 選項視窗開著：關掉後再更新
+      menuDirty = false;
+      if (await loadMenu()) return;
+      if (!cats.find(c => c.id === curCat)) curCat = cats[0] && cats[0].id;
+      renderCats(); renderItems();
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMenu(true); });
+    setInterval(() => refreshMenu(false), 120000);
+    setInterval(() => { if (menuDirty) refreshMenu(true); }, 3000);
+    // 後台一改菜單（分類、品項、價格、註記）就即時更新（Supabase Realtime，db/81）
+    let rtT = null;
+    const onMenuChange = () => { clearTimeout(rtT); rtT = setTimeout(() => refreshMenu(true), 400); };
+    const rt = sb.channel('pos-menu');
+    ['pos_categories', 'pos_products', 'pos_modifiers', 'pos_product_modifiers'].forEach(t => rt.on('postgres_changes', { event: '*', schema: 'public', table: t }, onMenuChange));
+    rt.subscribe(st => { if (st === 'SUBSCRIBED') refreshMenu(true); });   // 斷線重連後也補抓一次
 
     // ── 左：分類與品項 ──
     function renderCats() { F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name)}</button>`).join(''); }
@@ -509,20 +640,20 @@
       F('cart').innerHTML = cart.length ? cart.map((l, k) => `
         <div class="line">
           <span class="nm" data-edit="${k}">${esc(l.name)}</span><span class="amt">${money(lineUnit(l) * l.qty)}</span>
-          ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + (m.price ? ' +' + m.price : '')), l.note].filter(Boolean).join('・'))}</span>` : ''}
+          ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + signed(m.price)), l.note].filter(Boolean).join('・'))}</span>` : ''}
           <div class="qty"><button class="qbtn" data-dec="${k}" aria-label="減少">−</button><span class="n">${l.qty}</span><button class="qbtn" data-inc="${k}" aria-label="增加">+</button>
             <button class="edit" data-edit="${k}">修改</button></div>
         </div>`).join('') : `<div class="cart-empty">${addTo ? '點右邊的品項加點' : '點右邊的品項開始點餐'}</div>`;
       F('cartCount').textContent = cart.reduce((s, l) => s + l.qty, 0) + ' 項';
       F('cartTotal').textContent = money(cartTotal());
       F('sendBtn').disabled = F('sendPayBtn').disabled = !cart.length;
-      F('cartTitle').textContent = addTo ? `加點到 ${addTo.ticket_no} 號` : '新點單';
+      F('cartTitle').textContent = addTo ? `加點到 ${addTo.ticket_no} 號${addTo.table_label ? '・' + addTo.table_label : ''}` : pickTable ? `${pickTable.label}・新點單` : '新點單';
       F('addto').classList.toggle('hidden', !addTo);
       if (addTo) F('addtoTxt').textContent = `${addTo.ticket_no} 號${addTo.table_label ? '・' + addTo.table_label : ''}・目前 ${money(addTo.total)}`;
       F('newOpts').style.display = addTo ? 'none' : '';
       F('sendBtn').textContent = addTo ? '送出加點' : '送單';
       F('sendPayBtn').style.display = addTo ? 'none' : '';
-      F('tablePick').textContent = pickTable ? `桌位：${pickTable.label}（點此更換）` : '選桌位（可不選）';
+      F('tablePick').textContent = pickTable ? `桌位 ${pickTable.label}・換桌` : '選桌位（可不選）';
       F('tablePick').style.color = pickTable ? 'var(--accent-deep)' : '';
       F('custPick').textContent = curCust ? `客人：${curCust.name}` : '記到客人（可不選）';
       F('custPick').style.color = curCust ? 'var(--accent-deep)' : '';
@@ -535,20 +666,22 @@
       renderCart();
     });
     F('clearCart').onclick = () => { if (cart.length && confirm('清空這一單？')) { cart = []; renderCart(); } };
-    F('addtoCancel').onclick = () => { addTo = null; renderCart(); };
+    F('addtoCancel').onclick = () => { if (addTo && addTo.table_id) pickTable = flTables.find(t => t.id === addTo.table_id) || null; addTo = null; renderCart(); };   // 改開新單：保留同一桌
     F('dineSeg').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; dine = b.dataset.d; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x === b)); });
 
     // ── 品項選項（溫度單選、其他可複選；時價填價格）──
     let optItem = null, optEdit = null, optSel = new Set();
     function openOpt(it, editIdx) {
       const ms = modsFor(it), p = priceOf(it), old = editIdx != null ? cart[editIdx] : null;
-      if (!ms.length && p != null && !old) { addLine(it, [], '', p); return; }
-      optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : []);
+      // 溫度只有一種（例：只有冰）就直接帶入；除此之外沒有別的註記，點了就直接加
+      const temps = ms.filter(m => m.group_key === 'temp'), auto = temps.length === 1 ? temps : [];
+      if (p != null && !old && ms.length === auto.length) { addLine(it, auto.map(m => ({ id: m.id, name: m.name, price: m.price })), '', p); return; }
+      optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : auto.map(m => m.id));
       F('optTitle').textContent = it.name + (p != null ? '　' + money(p) : '');
       const groups = {}; ms.forEach(m => (groups[m.group_key] = groups[m.group_key] || []).push(m));
-      const GN = { temp: '溫度', milk: '奶', extra: '加點' };
+      const GN = { temp: '溫度', milk: '奶', extra: '加點', sugar: '甜度', ice: '冰量', note: '其他' };
       F('optBody').innerHTML = (p == null ? `<div class="field"><label class="label">價格（時價）</label><input class="input" id="optPrice" type="number" inputmode="numeric" min="1" value="${old ? old.price : ''}" /></div>` : '')
-        + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${m.price ? ' +' + m.price : ''}</span>`).join('')}</div>`).join('');
+        + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${signed(m.price)}</span>`).join('')}</div>`).join('');
       F('optNote').value = old ? old.note : '';
       F('optOk').textContent = old ? '更新' : '加入';
       show('optMask', true);
@@ -633,7 +766,7 @@
 
     F('sendBtn').onclick = () => send(false);
     F('sendPayBtn').onclick = () => send(true);
-    F('sentOk').onclick = () => show('sentMask', false);
+    F('sentOk').onclick = () => { show('sentMask', false); backToFloor(); };
 
     // ── 未結帳 ──
     let openOrders = [];
@@ -669,14 +802,18 @@
           ${i.mods.length || i.note ? `<span class="mods">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}
         </div>`).join('')}`).join('');
       F('detTotal').textContent = money(o.total);
+      // 品項都刪光了：單留著（取餐號、桌位不變），提示加點或整筆作廢；不能結帳
+      const live = o.pos_order_items.filter(i => !i.voided).length;
+      if (!live) F('detLines').insertAdjacentHTML('beforeend', '<p class="det-empty">品項都刪掉了。按「加點」重新點正確的，或「整筆作廢」。</p>');
+      F('detPay').disabled = !live;
       const cn = o.pos_customers && o.pos_customers.name;
       F('detCust').textContent = cn ? `客人：${cn}（點此更換）` : '記到客人（可不選）';
       F('detCust').style.color = cn ? 'var(--accent-deep)' : '';
       F('detVoid').style.display = canVoid ? '' : 'none';
       show('detMask', true);
     }
-    F('detClose').onclick = () => show('detMask', false);
-    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); switchView('pos'); renderCart(); };
+    F('detClose').onclick = () => { show('detMask', false); if (curView === 'floor') { fromFloor = false; loadFloor(); } };
+    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); renderCart(); if (curView === 'floor') { fromFloor = true; openSheet(); } else switchView('pos'); };   // 從桌位來：加點用彈窗
     F('detPay').onclick = () => { show('detMask', false); openPay(det); };
     F('detLines').addEventListener('click', e => {
       const rp = e.target.closest('[data-rp]');
@@ -685,14 +822,80 @@
       askReason(`刪除「${b.dataset.nm}」`, '客人取消或點錯時用。會留下紀錄。', async r => {
         const { error } = await sb.rpc('pos_void_item', { p_item: Number(b.dataset.vi), p_reason: r });
         if (error) return toast(error.message, 'error');
-        toast('已刪除'); await loadOpen(); const o = openOrders.find(x => x.id === det.id); if (o) openDetail(o); else show('detMask', false);
+        toast('已刪除，可以按「加點」補上正確的'); await loadOpen(); const o = openOrders.find(x => x.id === det.id); if (o) openDetail(o); else show('detMask', false);
       });
     });
     F('detVoid').onclick = () => askReason(`作廢 ${det.ticket_no} 號整張單`, '整張單都不算營收，會留下紀錄。', async r => {
       const { error } = await sb.rpc('pos_void_order', { p_id: det.id, p_reason: r });
       if (error) return toast(error.message, 'error');
-      show('detMask', false); toast('已作廢'); loadOpen();
+      show('detMask', false); toast('已作廢'); if (curView === 'floor') { fromFloor = false; loadFloor(); } else loadOpen();
     });
+
+    // ── 拆單・分開結帳／併單（db/74）──
+    let spOrder = null, spSel = {}, spId = null;
+    const spItems = () => spOrder.pos_order_items.filter(i => !i.voided);
+    F('detSplit').onclick = () => {
+      spOrder = det; spSel = {}; spId = uuid();
+      if (spItems().reduce((a, i) => a + i.qty, 0) < 2) return toast('只有一份，不用拆', 'error');
+      F('splitTitle').textContent = `拆單：${det.ticket_no} 號` + (det.table_label ? `・${det.table_label}` : '');
+      show('detMask', false); drawSplit(); show('splitMask', true);
+    };
+    function drawSplit() {
+      const its = spItems(), unit = i => i.unit_price + i.mods_price;
+      F('splitLines').innerHTML = its.map(i => { const n = spSel[i.id] || 0; return `<div class="sp-row ${n ? 'on' : ''}" data-sp="${i.id}">
+          <span class="nm">${esc(i.name)}</span><span class="pr">${money(unit(i))}</span>
+          <div class="sp-step"><button data-d="-1" ${n ? '' : 'disabled'} aria-label="少拆一份">−</button><div>${n}<small>／${i.qty}</small></div><button data-d="1" ${n < i.qty ? '' : 'disabled'} aria-label="多拆一份">+</button></div>
+          ${i.mods.length || i.note ? `<span class="md">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}</div>`; }).join('');
+      const moved = its.reduce((a, i) => a + unit(i) * (spSel[i.id] || 0), 0), all = its.reduce((a, i) => a + unit(i) * i.qty, 0);
+      const left = its.reduce((a, i) => a + i.qty - (spSel[i.id] || 0), 0);
+      F('splitKeep').textContent = money(all - moved); F('splitNew').textContent = money(moved);
+      F('splitGo').disabled = F('splitPay').disabled = !moved || !left;
+      if (!left) F('splitKeep').innerHTML = '<span style="font-size:14px; font-weight:500; color:var(--danger)">至少要留一項</span>';
+    }
+    F('splitLines').addEventListener('click', e => {
+      const row = e.target.closest('[data-sp]'); if (!row) return;
+      const i = spItems().find(x => x.id === Number(row.dataset.sp)), b = e.target.closest('[data-d]');
+      const n = spSel[i.id] || 0;
+      spSel[i.id] = b ? Math.max(0, Math.min(i.qty, n + Number(b.dataset.d))) : (n ? 0 : i.qty);   // 點整列＝全拆／取消
+      drawSplit();
+    });
+    F('splitCancel').onclick = () => { show('splitMask', false); openDetail(spOrder); };
+    async function doSplit(thenPay) {
+      const items = Object.entries(spSel).filter(([, n]) => n > 0).map(([id, qty]) => ({ id: Number(id), qty }));
+      F('splitGo').disabled = F('splitPay').disabled = true;
+      const { data, error } = await sb.rpc('pos_split_order', { p_client: spId, p_order: spOrder.id, p_items: items });
+      F('splitGo').disabled = F('splitPay').disabled = false;
+      if (error) return toast('沒有拆成：' + error.message, 'error');
+      show('splitMask', false); toast(`已拆出 ${data.ticket_no} 號（${money(data.total)}）`);
+      if (curView === 'floor') loadFloor(); else if (curView === 'open') loadOpen(); refreshOpenCount();
+      if (thenPay) { fromFloor = curView === 'floor'; openPay({ id: data.id, ticket_no: data.ticket_no, total: data.total, table_label: data.table_label, dine: data.dine }); }
+    }
+    F('splitGo').onclick = () => doSplit(false);
+    F('splitPay').onclick = () => doSplit(true);
+
+    let mgTarget = null;
+    F('detMerge').onclick = async () => {
+      mgTarget = det;
+      const { data, error } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('status', 'open').neq('id', det.id).order('created_at');
+      if (error) return toast(error.message, 'error');
+      if (!data.length) return toast('沒有其他未結帳的單可以併', 'error');
+      const same = o => (o.table_id && o.table_id === det.table_id) ? 0 : 1;
+      data.sort((a, b) => same(a) - same(b));
+      F('mergeTitle').textContent = `把哪一張併進 ${det.ticket_no} 號？`;
+      F('mergeList').innerHTML = data.map(o => `<button class="fl-loose" data-mg="${o.id}" data-no="${o.ticket_no}"><span class="no">${o.ticket_no}</span><span>${esc(o.table_label || o.dine)}${same(o) ? '' : '・同桌'}</span><span class="amt">${money(o.total)}</span>
+        <small>${o.pos_order_items.filter(i => !i.voided).map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '')).join('、') || '沒有品項'}</small></button>`).join('');
+      show('detMask', false); show('mergeMask', true);
+    };
+    F('mergeList').addEventListener('click', async e => {
+      const b = e.target.closest('[data-mg]'); if (!b) return;
+      if (!confirm(`把 ${b.dataset.no} 號併進 ${mgTarget.ticket_no} 號？`)) return;
+      const { data, error } = await sb.rpc('pos_merge_orders', { p_target: mgTarget.id, p_source: b.dataset.mg });
+      if (error) return toast('沒有併成：' + error.message, 'error');
+      show('mergeMask', false); toast(`${data.from} 號已併入 ${data.ticket_no} 號，共 ${money(data.total)}`);
+      await loadOpen(); if (curView === 'floor') loadFloor();
+      const o = openOrders.find(x => x.id === mgTarget.id); if (o) openDetail(o);
+    });
+    F('mergeCancel').onclick = () => { show('mergeMask', false); openDetail(mgTarget); };
 
     // ── 記到客人（點餐客人資料，db/68）──
     let custRows = [], custFor = null;   // custFor：'cart' 或某張單
@@ -779,7 +982,7 @@
       F('doneNo').textContent = data.ticket_no;
       F('doneInfo').textContent = info + invLabel(invoiceOpt() || {});
       F('payForm').style.display = 'none'; F('payDone').style.display = '';
-      refreshOpenCount(); if (curView === 'open') loadOpen();
+      refreshOpenCount(); if (curView === 'open') loadOpen(); if (curView === 'floor') loadFloor();
       if (!data.dup) printReceipt(data.id || payOrder.id);
     }
 
@@ -869,11 +1072,15 @@
     F('lpScan').onclick = async () => { const v = await scanCode('掃客人的 LINE Pay 付款碼'); if (v) lpCharge(v); };
     F('lpKey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lpCharge(F('lpKey').value); } });
 
-    F('doneOk').onclick = () => show('payMask', false);
+    F('doneOk').onclick = () => { show('payMask', false); backToFloor(); };
 
     // ── 原因輸入 ──
     let reasonCb = null;
-    function askReason(title, hint, cb) { reasonCb = cb; F('reasonTitle').textContent = title; F('reasonHint').textContent = hint; F('reasonIn').value = ''; show('reasonMask', true); }
+    function askReason(title, hint, cb) { reasonCb = cb; F('reasonTitle').textContent = title; F('reasonHint').textContent = hint; F('reasonIn').value = ''; syncChips(); show('reasonMask', true); }
+    // 預設膠囊：客人取消／點錯（點一下帶入原因，也可以自己打）
+    const syncChips = () => [...F('reasonChips').children].forEach(x => x.classList.toggle('on', x.dataset.r === F('reasonIn').value.trim()));
+    F('reasonChips').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; F('reasonIn').value = b.dataset.r; syncChips(); });
+    F('reasonIn').addEventListener('input', syncChips);
     F('reasonCancel').onclick = () => show('reasonMask', false);
     F('reasonOk').onclick = () => { const r = F('reasonIn').value.trim(); if (!r) return toast('請填原因', 'error'); show('reasonMask', false); reasonCb && reasonCb(r); };
 
@@ -890,10 +1097,10 @@
       const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
       F('oStats').innerHTML = [['已結帳營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
         ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['轉帳', money(sum('transfer'))],
-        ['未結帳', open.length ? `${open.length} 張` : '0'], ['作廢', os.filter(o => o.status === 'void').length]]
+        ['未結帳', open.length ? `${open.length} 張` : '0'], ['作廢', os.filter(o => o.status === 'void' && !o.merged_into).length]]
         .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
       const ST = { open: '未結帳', void: '已作廢' };
-      F('oList').innerHTML = os.length ? os.map(o => {
+      F('oList').innerHTML = os.length ? os.filter(o => !o.merged_into).map(o => {
         const its = o.pos_order_items.filter(i => !i.voided);
         return `<div class="o-row ${o.status === 'void' ? 'void' : ''}">
           <span class="no">${o.ticket_no}</span>
@@ -1023,10 +1230,71 @@
     refreshWaitCount();
     setInterval(() => { if (curView === 'wait') loadWait(); else refreshWaitCount(); }, 60000);   // 等候分鐘數每分鐘更新
 
+    // ── 桌位首頁 ──
+    let flAreas = [], flTables = [], flArea = null, flBusy = {}, fromFloor = false;
+    async function loadFloor() {
+      const [a, t, o] = await Promise.all([
+        sb.from('pos_areas').select('*').eq('is_active', true).order('sort_order').order('id'),
+        sb.from('pos_tables').select('*').eq('is_active', true),
+        sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name)').eq('status', 'open').order('created_at'),
+      ]);
+      if (a.error || t.error || o.error) return toast((a.error || t.error || o.error).message, 'error');
+      flAreas = a.data; flTables = t.data; openOrders = o.data; setOpenBadge(openOrders.length); flBusy = {};
+      openOrders.filter(x => x.table_id).forEach(x => (flBusy[x.table_id] = flBusy[x.table_id] || { busy: true, orders: [] }).orders.push(x));
+      Object.values(flBusy).forEach(b => { const sum = b.orders.reduce((s, x) => s + x.total, 0), m = mins(b.orders[0].created_at); b.sub = `${money(sum)}\n${m} 分`; });
+      if (!flAreas.find(x => x.id === flArea)) flArea = flAreas[0] && flAreas[0].id;
+      const used = Object.keys(flBusy).length, total = openOrders.reduce((s, x) => s + x.total, 0);
+      F('flSum').textContent = openOrders.length ? `${used} 桌用餐中・未結帳 ${money(total)}` : '';
+      drawFloor();
+      const loose = openOrders.filter(x => !x.table_id || !flTables.find(t => t.id === x.table_id));
+      F('flLoose').innerHTML = loose.map(x => `<button class="fl-loose" data-lo="${x.id}"><span class="no">${x.ticket_no}</span><span>${esc(x.table_label || x.dine)}</span><span class="amt">${money(x.total)}</span>
+        <small>${x.pos_order_items.filter(i => !i.voided).map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '')).join('、')}</small></button>`).join('') || '<p class="faint" style="margin:0">沒有。</p>';
+    }
+    function drawFloor() {
+      F('flAreas').innerHTML = flAreas.length > 1 ? flAreas.map(x => `<button class="tab ${x.id === flArea ? 'active' : ''}" data-fa="${x.id}">${esc(x.name)}</button>`).join('') : '';
+      Floor.draw(F('flFloor'), flTables.filter(t => t.area_id === flArea), { state: flBusy, plus: true, fit: true, plain: true });
+    }
+    // 幫某桌點餐：空桌開新單；有單就加點到最新那張
+    function orderFor(t, forceNew) {
+      const b = flBusy[t.id]; cart = []; sendId = null; curCust = null; fromFloor = true;
+      if (b && !forceNew) { addTo = b.orders[b.orders.length - 1]; pickTable = null; }
+      else { addTo = null; pickTable = t; dine = '內用'; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x.dataset.d === '內用')); }
+      renderCart(); openSheet();
+    }
+    let flPickT = null;
+    F('flAreas').addEventListener('click', e => { const b = e.target.closest('[data-fa]'); if (!b) return; flArea = Number(b.dataset.fa); drawFloor(); });
+    F('flFloor').addEventListener('click', e => {
+      const g = e.target.closest('.tb'); if (!g) return;
+      const t = flTables.find(x => x.id === Number(g.dataset.t)), b = flBusy[t.id];
+      if (!b) return orderFor(t);   // 空桌：點整張桌子就開始點餐
+      if (b.orders.length === 1) { fromFloor = true; return openDetail(b.orders[0]); }
+      flPickT = t; F('flPickTitle').textContent = `${t.label} 有 ${b.orders.length} 張單`;
+      F('flPickList').innerHTML = b.orders.map(x => `<button class="fl-loose" data-lo="${x.id}"><span class="no">${x.ticket_no}</span><span>${hm(x.created_at)} 點餐</span><span class="amt">${money(x.total)}</span>
+        <small>${x.pos_order_items.filter(i => !i.voided).map(i => esc(i.name)).join('、')}</small></button>`).join('');
+      show('flPickMask', true);
+    });
+    const openLoose = e => { const b = e.target.closest('[data-lo]'); if (!b) return; show('flPickMask', false); fromFloor = true; openDetail(openOrders.find(x => x.id === b.dataset.lo)); };
+    F('flLoose').addEventListener('click', openLoose);
+    F('flPickList').addEventListener('click', openLoose);
+    F('flPickNew').onclick = () => { show('flPickMask', false); orderFor(flPickT, true); };
+    F('flPickCancel').onclick = () => show('flPickMask', false);
+    F('flTakeout').onclick = () => { cart = []; addTo = null; pickTable = null; sendId = null; curCust = null; fromFloor = true; renderCart(); openSheet(); };
+    const sheetOpen = () => F('vPos').classList.contains('as-sheet');
+    function openSheet() { F('vPos').classList.add('as-sheet'); F('vPos').style.display = ''; F('sheetMask').classList.add('show'); }
+    function closeSheet() { F('vPos').classList.remove('as-sheet'); F('sheetMask').classList.remove('show'); F('vPos').style.display = curView === 'pos' ? '' : 'none'; }
+    const askCloseSheet = () => { if (cart.length && !confirm('這一單還沒送出，要放棄嗎？')) return; cart = []; addTo = null; pickTable = null; curCust = null; fromFloor = false; renderCart(); closeSheet(); };
+    F('sheetClose').onclick = askCloseSheet;
+    F('sheetMask').onclick = askCloseSheet;
+    const backToFloor = () => { if (sheetOpen()) closeSheet(); if (fromFloor) { fromFloor = false; if (curView !== 'floor') switchView('floor'); else loadFloor(); } else if (curView === 'floor') loadFloor(); };
+    setInterval(() => { if (curView === 'floor' && !document.querySelector('.modal-mask.show')) loadFloor(); }, 30000);
+
     // ── 切換畫面 ──
-    let curView = 'pos';
+    let curView = 'floor';
     function switchView(v) {
-      curView = v;
+      if (curView === 'settings' && v !== 'settings') refreshMenu(true);   // 剛在設定改過菜單或註記
+      curView = v; if (sheetOpen()) closeSheet();
+      F('vFloor').style.display = v === 'floor' ? '' : 'none';
+      if (v === 'floor') loadFloor();
       [...F('viewTabs').children].forEach(x => x.classList.toggle('active', x.dataset.v === v));
       F('vPos').style.display = v === 'pos' ? '' : 'none';
       F('vOpen').style.display = v === 'open' ? '' : 'none';
@@ -1039,8 +1307,8 @@
       if (v === 'open') loadOpen();
       if (v === 'orders') loadOrders();
     }
-    F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) switchView(b.dataset.v); });
-    F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + '?embed=1'; });
+    F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { fromFloor = false; switchView(b.dataset.v); } });
+    F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + (b.dataset.s.includes('?') ? '&' : '?') + 'embed=1'; });
 
     // ── 出單 ──
     let printers = [];
@@ -1070,7 +1338,7 @@
       for (const p of ps) { const r = await EPrint.send(p.host, EPrint.receiptXml(o, items)); if (!r.ok) toast(`結帳明細沒印出（${p.name}：${r.error}）`, 'error'); }
     }
 
-    renderCats(); renderItems(); renderCart(); refreshOpenCount(); loadPrinters();
+    renderCats(); renderItems(); renderCart(); loadPrinters(); switchView('floor');
     F('app').style.opacity = 1;
   })();
   </script>
