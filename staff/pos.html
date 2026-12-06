@@ -453,6 +453,20 @@
   </div>
 
   <!-- 記到客人：不問客人，店員自己認人（例：短髮眼鏡小姐、阿哲）-->
+  <!-- 撥電話：iPad 不能直接打，顯示 QR 讓 iPhone 相機掃了就撥；也保留「用 iPad 撥」（iPhone 設好「在其他裝置上通話」時可用） -->
+  <div class="modal-mask" id="callMask">
+    <div class="modal" style="max-width:380px; text-align:center">
+      <h3 class="modal-h" id="callName" style="margin-bottom:4px">撥電話</h3>
+      <div id="callNum" style="font-size:26px; font-weight:600; letter-spacing:.02em; font-variant-numeric:tabular-nums; color:var(--ink)"></div>
+      <div id="callQr" style="width:220px; height:220px; margin:16px auto 8px"></div>
+      <p class="faint" style="margin:0 0 16px; font-size:14px">用 iPhone 相機掃這個 QR，點跳出的通知就會撥出</p>
+      <div style="display:flex; gap:8px; justify-content:center">
+        <a class="btn btn-ghost" id="callDirect" href="#">用 iPad 撥</a>
+        <button class="btn btn-primary" id="callClose">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-mask" id="custMask">
     <div class="modal" style="max-width:560px">
       <h3 class="modal-h">記到哪位客人</h3>
@@ -662,6 +676,7 @@
   <script src="staff.js"></script>
   <script src="floor.js"></script>
   <script src="eprint.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script>
   (async () => {
     const { sb, toast, escapeHtml: esc, todayStr } = JB;
@@ -1395,6 +1410,20 @@
     async function refreshWaitCount() { const { count } = await sb.from('pos_waitlist').select('id', { count: 'exact', head: true }).eq('day', todayStr()).eq('status', 'waiting'); setWaitBadge(count || 0); }
     // 客人電話簿：候位留過電話的客人自動記下（db/67），打電話時跳出來直接帶入
     const digits = v => String(v || '').replace(/\D/g, '');
+    // 點任何電話號碼（候位、電話簿）→ 跳出 QR 給 iPhone 掃（iPad 本身不能打電話）
+    document.addEventListener('click', e => {
+      const a = e.target.closest('a[href^="tel:"]'); if (!a || a.id === 'callDirect') return;
+      e.preventDefault();
+      const num = a.getAttribute('href').slice(4), row = a.closest('.wrow, .crow'), nm = row && row.querySelector('b');
+      F('callName').textContent = nm ? `打給 ${nm.textContent}` : '撥電話';
+      F('callNum').textContent = num.length === 10 && num.startsWith('09') ? `${num.slice(0, 4)} ${num.slice(4, 7)} ${num.slice(7)}` : num;
+      F('callDirect').href = 'tel:' + num;
+      if (window.qrcode) { const q = qrcode(0, 'M'); q.addData('tel:' + num); q.make(); F('callQr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+      else F('callQr').innerHTML = '<p class="faint" style="padding-top:90px">QR 載入失敗，請直接撥號</p>';
+      F('callMask').classList.add('show');
+    });
+    F('callClose').onclick = () => F('callMask').classList.remove('show');
+    F('callMask').addEventListener('click', e => { if (e.target === F('callMask')) F('callMask').classList.remove('show'); });
     const fmtPhone = p => p.length === 10 && p.startsWith('09') ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p;
     const splitName = n => { const m = String(n).match(/^(.*?)(小姐|先生)$/); return m ? [m[1], m[2]] : [n, null]; };
     const setTitle = t => { wTitle = t; [...F('wTitle').children].forEach(x => x.classList.toggle('on', x.dataset.t === t)); };
