@@ -23,6 +23,11 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .cust-list { max-height: 46vh; overflow: auto; margin-top: 10px; }
+    .cust-list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; text-align: left; min-height: 56px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 16px; cursor: pointer; }
+    .cust-list button.on { background: #f1ede9; }
+    .cust-list button small { grid-column: 1 / -1; color: var(--ink-faint); font-size: 13px; }
+    .cust-list button .v { color: var(--ink-faint); font-size: 13px; }
     .whits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .whits:empty { display: none; }
     .whits button { min-height: 44px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; text-align: left; }
@@ -223,7 +228,7 @@
         <div class="cart-f">
           <div id="newOpts">
             <div class="seg2" id="dineSeg"><button class="on" data-d="內用">內用</button><button data-d="外帶">外帶</button></div>
-            <button class="sub-btn" id="tablePick" style="margin:0 0 12px">選桌位（可不選）</button>
+            <div style="display:flex; gap:8px; margin:0 0 12px"><button class="sub-btn" id="tablePick" style="margin:0">選桌位（可不選）</button><button class="sub-btn" id="custPick" style="margin:0">記到客人（可不選）</button></div>
           </div>
           <div class="sum"><span class="k" id="cartCount">0 項</span><span class="v" id="cartTotal">$0</span></div>
           <button class="pay-btn" id="sendBtn" disabled>送單</button>
@@ -294,6 +299,7 @@
     <div class="set-tabs" id="setTabs">
       <button class="on" data-s="tables.html">座位區與桌位</button>
       <button data-s="pos-admin.html">商品・加價選項・出單機</button>
+      <button data-s="customers.html">客人資料</button>
     </div>
     <iframe class="set-frame" id="setFrame" title="設定"></iframe>
   </div>
@@ -330,6 +336,24 @@
     </div>
   </div>
 
+  <!-- 記到客人：不問客人，店員自己認人（例：短髮眼鏡小姐、阿哲）-->
+  <div class="modal-mask" id="custMask">
+    <div class="modal" style="max-width:560px">
+      <h3 class="modal-h">記到哪位客人</h3>
+      <input class="input" id="custQ" placeholder="搜尋稱呼、特徵或電話" autocomplete="off" />
+      <div class="cust-list" id="custList"></div>
+      <details id="custNewBox" style="margin-top:12px"><summary class="faint" style="cursor:pointer">＋ 新客人</summary>
+        <div class="field" style="margin-top:10px"><label class="label">稱呼（店裡自己認得就好）</label><input class="input" id="custName" placeholder="例：短髮眼鏡小姐、阿哲" maxlength="20" autocomplete="off" /></div>
+        <div class="field"><label class="label">特徵或習慣（選填）</label><input class="input" id="custNote" placeholder="例：常帶柴犬、坐窗邊、少冰" maxlength="60" autocomplete="off" /></div>
+        <button class="btn btn-primary" id="custAdd">新增並記到這單</button>
+      </details>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px">
+        <button class="btn btn-ghost" id="custNone">不記客人</button>
+        <button class="btn btn-ghost" id="custCancel">取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 送單完成 -->
   <div class="modal-mask" id="sentMask">
     <div class="modal" style="max-width:380px; text-align:center">
@@ -345,6 +369,7 @@
     <div class="modal" style="max-width:520px">
       <h3 class="modal-h" id="detTitle"></h3>
       <div class="faint" id="detMeta" style="margin-top:-10px"></div>
+      <button class="sub-btn" id="detCust" style="margin:10px 0 4px"></button>
       <div id="detLines"></div>
       <div class="sum" style="margin-top:14px"><span class="k">應收</span><span class="v" id="detTotal"></span></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap">
@@ -465,6 +490,7 @@
 
     // ── 這一單（新點單或加點）──
     let cart = [], dine = '內用', addTo = null;   // addTo＝要加點的那張未結帳單
+    let curCust = null;   // 這一單記到哪位客人 {id, name}
     const lineUnit = l => l.price + l.mods.reduce((s, m) => s + m.price, 0);
     const cartTotal = () => cart.reduce((s, l) => s + lineUnit(l) * l.qty, 0);
     function renderCart() {
@@ -486,6 +512,8 @@
       F('sendPayBtn').style.display = addTo ? 'none' : '';
       F('tablePick').textContent = pickTable ? `桌位：${pickTable.label}（點此更換）` : '選桌位（可不選）';
       F('tablePick').style.color = pickTable ? 'var(--accent-deep)' : '';
+      F('custPick').textContent = curCust ? `客人：${curCust.name}` : '記到客人（可不選）';
+      F('custPick').style.color = curCust ? 'var(--accent-deep)' : '';
     }
     F('cart').addEventListener('click', e => {
       const t = e.target.closest('button, [data-edit]'); if (!t) return;
@@ -551,8 +579,9 @@
       if (r.error) return toast('沒有送出：' + r.error.message + '（可以再按一次，不會重複）', 'error');
       const d = r.data, wasAdd = !!addTo;
       if (!d.dup) printBatch(d.id, wasAdd ? d.batch_no : 1, false);   // 自動出製作單（有設定出單機才印）
+      if (!wasAdd && curCust) { const c = await sb.rpc('pos_set_order_customer', { p_order: d.id, p_customer: curCust.id }); if (c.error) toast('單已送出，但沒記到客人：' + c.error.message, 'error'); }
       const tl = pickTable ? pickTable.label : null;
-      sendId = null; cart = []; addTo = null; pickTable = null; renderCart(); refreshOpenCount();
+      sendId = null; cart = []; addTo = null; pickTable = null; curCust = null; renderCart(); refreshOpenCount();
       if (thenPay) return openPay({ id: d.id, ticket_no: d.ticket_no, total: d.total, table_label: tl, dine });
       F('sentKind').textContent = wasAdd ? '已加點' : '已送單・取餐號';
       F('sentNo').textContent = d.ticket_no;
@@ -597,7 +626,7 @@
     // ── 未結帳 ──
     let openOrders = [];
     async function loadOpen() {
-      const { data, error } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('status', 'open').order('created_at');
+      const { data, error } = await sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name)').eq('status', 'open').order('created_at');
       if (error) { F('openGrid').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
       openOrders = data; setOpenBadge(data.length);
       F('openSum').textContent = data.length ? `${data.length} 張・共 ${money(data.reduce((s, o) => s + o.total, 0))}` : '';
@@ -628,6 +657,9 @@
           ${i.mods.length || i.note ? `<span class="mods">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}
         </div>`).join('')}`).join('');
       F('detTotal').textContent = money(o.total);
+      const cn = o.pos_customers && o.pos_customers.name;
+      F('detCust').textContent = cn ? `客人：${cn}（點此更換）` : '記到客人（可不選）';
+      F('detCust').style.color = cn ? 'var(--accent-deep)' : '';
       F('detVoid').style.display = canVoid ? '' : 'none';
       show('detMask', true);
     }
@@ -649,6 +681,47 @@
       if (error) return toast(error.message, 'error');
       show('detMask', false); toast('已作廢'); loadOpen();
     });
+
+    // ── 記到客人（點餐客人資料，db/68）──
+    let custRows = [], custFor = null;   // custFor：'cart' 或某張單
+    async function openCust(target) {
+      custFor = target; F('custQ').value = ''; F('custName').value = ''; F('custNote').value = ''; F('custNewBox').open = false;
+      F('custList').innerHTML = '<p class="faint" style="padding:12px 0">讀取中…</p>'; show('custMask', true);
+      const { data, error } = await sb.from('pos_customers').select('id,name,phone,note,visits,last_seen').order('last_seen', { ascending: false }).limit(500);
+      if (error) { F('custList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      custRows = data || []; drawCust();
+    }
+    function drawCust() {
+      const q = F('custQ').value.trim(), qd = q.replace(/\D/g, '');
+      const cur = custFor === 'cart' ? curCust && curCust.id : custFor && custFor.customer_id;
+      const rows = custRows.filter(c => !q || c.name.includes(q) || (c.note || '').includes(q) || (qd.length >= 3 && (c.phone || '').includes(qd)));
+      F('custList').innerHTML = rows.slice(0, 80).map(c => `<button type="button" data-cu="${c.id}" class="${c.id === cur ? 'on' : ''}"><b>${esc(c.name)}</b><span class="v">來過 ${c.visits} 次</span>${c.note || c.phone ? `<small>${esc([c.note, c.phone && fmtPhone(c.phone)].filter(Boolean).join('・'))}</small>` : ''}</button>`).join('')
+        || `<p class="faint" style="padding:12px 0">${q ? '找不到，可以在下面新增。' : '還沒有客人資料，在下面新增第一位。'}</p>`;
+      if (!rows.length && q) { F('custNewBox').open = true; if (!F('custName').value) F('custName').value = q; }
+    }
+    async function pickCust(c) {
+      if (custFor === 'cart') { curCust = c; show('custMask', false); renderCart(); return; }
+      const o = custFor, { error } = await sb.rpc('pos_set_order_customer', { p_order: o.id, p_customer: c ? c.id : null });
+      if (error) return toast(error.message, 'error');
+      show('custMask', false); toast(c ? `已記到 ${c.name}` : '已取消記客人');
+      if (curView === 'open') { await loadOpen(); const n = openOrders.find(x => x.id === o.id); if (n) openDetail(n); }
+      else if (curView === 'orders') loadOrders();
+    }
+    F('custPick').onclick = () => openCust('cart');
+    F('detCust').onclick = () => openCust(det);
+    F('custQ').addEventListener('input', drawCust);
+    F('custList').addEventListener('click', e => { const b = e.target.closest('[data-cu]'); if (b) { const c = custRows.find(x => x.id === Number(b.dataset.cu)); pickCust({ id: c.id, name: c.name }); } });
+    F('custNone').onclick = () => pickCust(null);
+    F('custCancel').onclick = () => show('custMask', false);
+    F('custAdd').onclick = async () => {
+      const name = F('custName').value.trim(), note = F('custNote').value.trim();
+      if (!name) { F('custName').focus(); return toast('請填稱呼', 'error'); }
+      F('custAdd').disabled = true;
+      const { data, error } = await sb.from('pos_customers').insert({ name, note: note || null, visits: 0 }).select('id,name').single();
+      F('custAdd').disabled = false;
+      if (error) return toast(error.message, 'error');
+      pickCust(data);
+    };
 
     // ── 結帳 ──
     let pay = 'cash', payId = null, paying = false, payOrder = null;
@@ -766,11 +839,13 @@
 
     // ── 今日訂單與報表 ──
     F('oPick').value = todayStr();
+    let dayOrders = [];
     async function loadOrders() {
       const d = F('oPick').value || todayStr();
       F('oDate').textContent = d.replace(/-/g, '/');
-      const { data: os, error } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('business_date', d).order('ticket_no', { ascending: false });
+      const { data: os, error } = await sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name)').eq('business_date', d).order('ticket_no', { ascending: false });
       if (error) { F('oList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      dayOrders = os;
       const ok = os.filter(o => o.status === 'paid'), open = os.filter(o => o.status === 'open');
       const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
       F('oStats').innerHTML = [['已結帳營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
@@ -784,7 +859,7 @@
           <span class="no">${o.ticket_no}</span>
           <div><div class="its">${its.map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '') + (i.mods.length ? `（${esc(i.mods.map(m => m.name).join('、'))}）` : '')).join('、')}</div>
             <div class="meta">${hm(o.created_at)}・${o.dine}${o.table_label ? '・' + esc(o.table_label) : ''}・${o.status === 'paid' ? PAY[o.pay_method] + ' ' + hm(o.paid_at) + ' 結帳' : ST[o.status]}${o.status === 'void' ? '：' + esc(o.void_reason) : ''}</div></div>
-          <div class="r"><div>${money(o.total)}</div>${o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
+          <div class="r"><div>${money(o.total)}</div>${o.status !== 'void' ? `<button class="btn btn-ghost btn-sm" data-oc="${o.id}">${o.pos_customers ? esc(o.pos_customers.name) : '記客人'}</button>` : ''}${o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
         </div>`;
       }).join('') : '<p class="faint">這天還沒有訂單。</p>';
       const rank = {};
@@ -793,6 +868,7 @@
     }
     F('oPick').addEventListener('change', loadOrders);
     F('oList').addEventListener('click', e => {
+      const oc = e.target.closest('[data-oc]'); if (oc) return openCust(dayOrders.find(o => o.id === oc.dataset.oc));
       const b = e.target.closest('[data-void]'); if (!b) return;
       askReason(`作廢 ${b.dataset.no} 號`, '已結帳的單作廢後不算營收，現金要記得退給客人。', async r => {
         const { error } = await sb.rpc('pos_void_order', { p_id: b.dataset.void, p_reason: r });
@@ -893,7 +969,7 @@
       toast(`${r.queue_no} 號 ${r.name} 已入座${t ? '・' + t.label : ''}`);
       refreshWaitCount();
       // 直接幫這桌開始點餐：內用＋選好的桌
-      cart = []; addTo = null; pickTable = t; sendId = null;
+      cart = []; addTo = null; pickTable = t; sendId = null; curCust = r.customer_id ? { id: r.customer_id, name: r.name } : null;
       dine = '內用'; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x.dataset.d === '內用'));
       renderCart(); switchView('pos');
     }

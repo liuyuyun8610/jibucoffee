@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>客人資料 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 客人資料（2026-12-06）：收銀時把單「記到客人」累積下來，這裡看每位客人大多點什麼、星期幾幾點來。資料來源 db/68 */
+    .cm { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
+    .clist { max-height: calc(100vh - 210px); overflow: auto; margin: 0 -6px; }
+    .crow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 11px 10px; border: 0; border-radius: 10px; background: none; cursor: pointer; font-family: var(--f-sans); color: #615C5A; }
+    .crow:hover { background: var(--bg-soft); }
+    .crow.on { background: #f1ede9; }
+    .crow b { font-size: 15px; font-weight: 500; }
+    .crow .n { font-size: 13px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+    .crow small { grid-column: 1 / -1; font-size: 12px; color: var(--ink-faint); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .stat { background: var(--bg-soft); border-radius: 12px; padding: 12px 14px; }
+    .stat .k { font-size: 12px; color: var(--ink-faint); }
+    .stat .v { font-family: var(--f-sans); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: #3b3029; margin-top: 2px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .fav { display: grid; grid-template-columns: 1fr 120px 44px; gap: 8px 10px; align-items: center; font-size: 14px; }
+    .fav .bar { height: 8px; border-radius: 4px; background: #C7C0BB; }
+    .fav .q { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+    .fav small { grid-column: 1 / -1; margin-top: -6px; color: var(--ink-faint); font-size: 12px; }
+    .cols { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding-top: 8px; }
+    .cols .c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+    .cols .b { width: 100%; max-width: 30px; border-radius: 5px 5px 2px 2px; background: #C7C0BB; min-height: 2px; }
+    .cols .b.top { background: #8b6f47; }
+    .cols .l { font-size: 11px; color: var(--ink-faint); }
+    .cols .v { font-size: 11px; color: #615C5A; font-variant-numeric: tabular-nums; min-height: 14px; }
+    .summary { font-size: 16px; line-height: 1.7; color: #3b3029; margin: 0 0 14px; }
+    .rec { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+    .rec .d { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+    .edit-row { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 10px; }
+    .empty-p { padding: 60px 0; text-align: center; color: var(--ink-faint); }
+    @media (max-width: 900px) { .cm, .two, .edit-row { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } .clist { max-height: none; } }
+  </style>
+</head>
+<body>
+  <script>/* 收銀 App「設定」內嵌時（?embed=1）不顯示上方列 */ if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('embed');</script>
+  <style>.embed .topbar { display: none; }</style>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>客人資料</small></div>
+    <div class="right"><a href="manage.html#journal" class="who">返回店務</a></div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1240px">
+    <p class="faint" style="margin:0 0 14px">收銀時按「記到客人」，這裡就會累積每位客人的習慣。不用問客人名字，店裡自己認得的稱呼就好。</p>
+    <div class="cm">
+      <div class="card" style="margin:0">
+        <input class="input" id="q" placeholder="搜尋稱呼、特徵或電話" autocomplete="off" />
+        <div class="faint" id="cnt" style="font-size:12px; margin:8px 0 4px"></div>
+        <div class="clist" id="list"></div>
+      </div>
+      <div class="card" style="margin:0" id="prof"><div class="empty-p">從左邊選一位客人</div></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    if (!auth.staff.can_pos) { location.replace(auth.staff.role === 'owner' ? 'manage.html' : 'me.html'); return; }
+    const F = id => document.getElementById(id);
+    const money = n => '$' + Number(n || 0).toLocaleString('en-US');
+    const fmtPhone = p => p && p.length === 10 && p.startsWith('09') ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : (p || '');
+    const ymd = s => new Date(s).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' });
+    const DOW = ['一', '二', '三', '四', '五', '六', '日'];
+    let rows = [], selId = null;
+
+    async function load() {
+      const { data, error } = await sb.rpc('pos_customer_list');
+      if (error) { F('list').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      rows = data || []; draw();
+    }
+    function draw() {
+      const q = F('q').value.trim(), qd = q.replace(/\D/g, '');
+      const list = rows.filter(c => !q || c.name.includes(q) || (c.note || '').includes(q) || (qd.length >= 3 && (c.phone || '').includes(qd)));
+      F('cnt').textContent = `${list.length} 位客人`;
+      F('list').innerHTML = list.map(c => `<button class="crow ${c.id === selId ? 'on' : ''}" data-c="${c.id}"><b>${esc(c.name)}</b><span class="n">點 ${c.orders} 次</span>
+        <small>${esc([c.fav ? '常點 ' + c.fav : '', c.note].filter(Boolean).join('・') || '還沒有點餐紀錄')}</small></button>`).join('')
+        || '<p class="faint" style="padding:20px 6px">還沒有客人資料。到收銀 App 點餐時按「記到客人」新增。</p>';
+    }
+    F('q').addEventListener('input', draw);
+    F('list').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) show(Number(b.dataset.c)); });
+
+    // 文字摘要：大多點什麼、通常星期幾幾點來
+    function sentence(p) {
+      if (!p.orders) return '還沒有記到這位客人的單。';
+      const top = p.items[0], dowMax = Math.max(...p.dow), hMax = Math.max(...p.hours);
+      const days = p.dow.map((n, i) => n === dowMax ? '星期' + DOW[i] : null).filter(Boolean).slice(0, 3).join('、');
+      const hs = p.hours.map((n, h) => n === hMax ? h : null).filter(h => h != null);
+      const hTxt = hs.length > 3 ? '時間不固定' : hs.map(h => `${h}–${h + 1} 點`).join('、');
+      const dine = p.dine || {}, din = (dine['內用'] || 0) >= (dine['外帶'] || 0) ? '多半內用' : '多半外帶';
+      return `大多點 <b>${esc(top.name)}</b>${top.mods ? `（${esc(top.mods)}）` : ''}，${p.orders >= 2 ? `通常 <b>${days}</b> 的 <b>${hTxt}</b> 來，` : ''}${din}。`;
+    }
+    function bars(vals, labels, hi) {
+      const max = Math.max(1, ...vals);
+      return `<div class="cols">${vals.map((v, i) => `<div class="c"><span class="v">${v || ''}</span><div class="b ${v && v === hi ? 'top' : ''}" style="height:${Math.round(v / max * 80)}%"></div><span class="l">${labels[i]}</span></div>`).join('')}</div>`;
+    }
+    async function show(id) {
+      selId = id; draw();
+      const c = rows.find(x => x.id === id);
+      F('prof').innerHTML = '<div class="empty-p">讀取中…</div>';
+      const { data: p, error } = await sb.rpc('pos_customer_profile', { p_id: id });
+      if (error) { F('prof').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      // 時段只顯示有營業／有紀錄的範圍
+      const hasH = p.hours.map((n, h) => n ? h : null).filter(h => h != null);
+      const h0 = Math.min(8, ...hasH), h1 = Math.max(19, ...hasH);
+      const hv = p.hours.slice(h0, h1 + 1), hl = hv.map((_, i) => h0 + i);
+      const maxQ = p.items.length ? p.items[0].qty : 1;
+      F('prof').innerHTML = `
+        <h2 class="card-h" style="margin-bottom:4px">${esc(c.name)}</h2>
+        <div class="faint" style="margin-bottom:14px">${esc([c.note, fmtPhone(c.phone)].filter(Boolean).join('・')) || '　'}</div>
+        <p class="summary">${sentence(p)}</p>
+        <div class="stats">
+          <div class="stat"><div class="k">點餐次數</div><div class="v">${p.orders}</div></div>
+          <div class="stat"><div class="k">來店天數</div><div class="v">${c.visits}</div></div>
+          <div class="stat"><div class="k">累計消費</div><div class="v">${money(p.spent)}</div></div>
+          <div class="stat"><div class="k">平均每次</div><div class="v">${money(p.avg)}</div></div>
+        </div>
+        <div class="two">
+          <div><h3 class="label" style="margin:0 0 10px">常點</h3>
+            <div class="fav">${p.items.map(i => `<span>${esc(i.name)}</span><span class="bar" style="width:${Math.round(i.qty / maxQ * 100)}%"></span><span class="q">${i.qty}</span>${i.mods ? `<small>${esc(i.mods)}</small>` : ''}`).join('') || '<span class="faint">—</span>'}</div>
+          </div>
+          <div><h3 class="label" style="margin:0">星期幾來</h3>${bars(p.dow, DOW, Math.max(...p.dow))}
+            <h3 class="label" style="margin:14px 0 0">幾點來</h3>${bars(hv, hl, Math.max(...hv))}</div>
+        </div>
+        <h3 class="label" style="margin:18px 0 4px">最近的單</h3>
+        ${p.recent.map(r => `<div class="rec"><span class="d">${ymd(r.at)} ${new Date(r.at).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })}</span><span>${esc(r.items || '')}</span><span>${money(r.total)}</span></div>`).join('') || '<p class="faint">—</p>'}
+        <h3 class="label" style="margin:22px 0 8px">修改資料</h3>
+        <div class="edit-row">
+          <input class="input" id="eName" value="${esc(c.name)}" maxlength="20" placeholder="稱呼" />
+          <input class="input" id="eNote" value="${esc(c.note || '')}" maxlength="60" placeholder="特徵或習慣" />
+          <button class="btn btn-primary" id="eSave">儲存</button>
+        </div>
+        <button class="btn btn-danger btn-sm" id="eDel" style="padding-left:0; margin-top:10px">刪除這位客人</button>`;
+      F('eSave').onclick = async () => {
+        const name = F('eName').value.trim(), note = F('eNote').value.trim();
+        if (!name) return toast('請填稱呼', 'error');
+        const { error } = await sb.from('pos_customers').update({ name, note: note || null }).eq('id', id);
+        if (error) return toast(error.message, 'error');
+        toast('已儲存'); await load(); show(id);
+      };
+      F('eDel').onclick = async () => {
+        if (!confirm(`刪除「${c.name}」？之前的單會保留，只是不再連到這位客人。`)) return;
+        const { error } = await sb.from('pos_customers').delete().eq('id', id);
+        if (error) return toast(error.message, 'error');
+        selId = null; F('prof').innerHTML = '<div class="empty-p">從左邊選一位客人</div>'; toast('已刪除'); load();
+      };
+    }
+
+    await load();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
