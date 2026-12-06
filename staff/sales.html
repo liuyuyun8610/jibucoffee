@@ -74,8 +74,13 @@
     </div>
 
     <div class="two" id="posBox">
-      <div class="card"><h2 class="card-h">收款方式 <span class="faint">（自建收銀）</span></h2><div id="payMix"></div></div>
-      <div class="card"><h2 class="card-h">熱賣品項 <span class="faint">（自建收銀）</span></h2><div id="topItems"></div></div>
+      <div class="card"><h2 class="card-h">收款方式</h2><div id="payMix"></div></div>
+      <div class="card"><h2 class="card-h">熱賣品項 <span class="faint">（份數前 15）</span></h2><div id="topItems"></div></div>
+    </div>
+
+    <div class="card" id="closeBox">
+      <div class="row-between"><h2 class="card-h" style="margin:0">關帳與短溢 <span class="faint">（iCHEF 小結／關帳）</span></h2><span class="src" id="closeNote"></span></div>
+      <div style="overflow-x:auto; max-height:420px; overflow-y:auto; margin-top:10px"><table class="tbl" id="closeTbl"></table></div>
     </div>
   </div>
 
@@ -91,6 +96,10 @@
     const money = n => '$' + Math.round(Number(n || 0)).toLocaleString('en-US');
     const short = n => n >= 10000 ? Number((n / 10000).toFixed(n >= 100000 ? 0 : 1)) + '萬' : Math.round(n).toLocaleString('en-US');
 
+    // iCHEF 匯入的商品銷售、關帳（db/94）；一次最多 1000 筆，分頁讀
+    async function pageAll(q) { const all = []; for (let f = 0; f < 200000; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error || !data) break; all.push(...data); if (data.length < 1000) break; } return all; }
+    const itemCache = {}, ichefItems = Y => itemCache[Y] = itemCache[Y] || pageAll(() => sb.from('ichef_item_daily').select('day,item,qty,amount').gte('day', Y + '-01-01').lte('day', Y + '-12-31').order('day'));
+    const closesP = pageAll(() => sb.from('ichef_closes').select('uuid,kind,at,manager,total,short,daily_uuid').order('at', { ascending: false }));
     const [ic, po] = await Promise.all([
       sb.from('ichef_daily').select('*').order('day'),
       sb.from('pos_orders').select('business_date,total,pay_method,pos_order_items(name,qty,line_total,voided),pos_payments(method,amount,refunded_at)').eq('status', 'paid'),
@@ -98,7 +107,7 @@
     if (ic.error) { toast(ic.error.message, 'error'); return; }
     // 合併成每日：iCHEF 優先，沒 iCHEF 的日子用收銀
     const days = {};
-    (ic.data || []).forEach(r => days[r.day] = { rev: r.revenue, guests: r.guests, src: 'ichef' });
+    (ic.data || []).forEach(r => days[r.day] = { rev: r.revenue, guests: r.guests, src: 'ichef', pay: r.pay_cash == null ? null : { cash: r.pay_cash, linepay: r.pay_linepay, other: r.pay_other } });
     const posByDay = {};
     (po.data || []).forEach(o => { const d = posByDay[o.business_date] = posByDay[o.business_date] || { rev: 0, guests: 0 }; d.rev += o.total; d.guests += 1; });
     Object.entries(posByDay).forEach(([d, v]) => { if (!days[d]) days[d] = { ...v, src: 'pos' }; });
@@ -173,18 +182,38 @@
             <td class="num">${x.guests}</td><td class="num">${money(x.guests ? x.rev / x.guests : 0)}</td><td class="num">${x.days}</td><td class="num">${money(x.rev / x.days)}</td></tr>`;
         }).join('');
 
-      // 自建收銀：收款方式、熱賣品項
-      const os = (po.data || []).filter(o => o.business_date.startsWith(Y));
-      F('posBox').style.display = os.length ? '' : 'none';
-      if (os.length) {
-        const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' }, pm = {};
+      // 收款方式、熱賣品項：iCHEF 的日子用 iCHEF 匯入資料，其餘日子用自建收銀
+      const ichefDay = d => days[d] && days[d].src === 'ichef';
+      const os = (po.data || []).filter(o => o.business_date.startsWith(Y) && !ichefDay(o.business_date));
+      {
+        const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳', other: '其他' }, pm = {};
+        list.forEach(([, v]) => { if (v.src === 'ichef' && v.pay) Object.entries(v.pay).forEach(([k, a]) => { if (a) pm[k] = (pm[k] || 0) + a; }); });
         os.forEach(o => { if (o.pay_method === 'mixed') (o.pos_payments || []).filter(p => !p.refunded_at).forEach(p => pm[p.method] = (pm[p.method] || 0) + p.amount); else pm[o.pay_method] = (pm[o.pay_method] || 0) + o.total; });   // AA 單按分次款拆開算
         const tot = Object.values(pm).reduce((a, b) => a + b, 0);
-        F('payMix').innerHTML = `<div class="wk" style="grid-template-columns:76px 1fr 120px">${Object.entries(pm).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${PAY[k] || k}</span><div class="b" style="width:${v / tot * 100}%"></div><span class="n">${money(v)}（${Math.round(v / tot * 100)}%）</span>`).join('')}</div>`;
+        F('payMix').innerHTML = !tot ? '<p class="faint">這一年沒有收款資料。</p>' : `<div class="wk" style="grid-template-columns:76px 1fr 120px">${Object.entries(pm).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${PAY[k] || k}</span><div class="b" style="width:${v / tot * 100}%"></div><span class="n">${money(v)}（${Math.round(v / tot * 100)}%）</span>`).join('')}</div>`;
         const it = {};
         os.forEach(o => o.pos_order_items.filter(i => !i.voided).forEach(i => { const r = it[i.name] = it[i.name] || { q: 0, a: 0 }; r.q += i.qty; r.a += i.line_total; }));
-        F('topItems').innerHTML = `<table class="tbl">${Object.entries(it).sort((a, b) => b[1].q - a[1].q).slice(0, 10).map(([n, r]) => `<tr><td>${esc(n)}</td><td class="num">${r.q}</td><td class="num">${money(r.a)}</td></tr>`).join('')}</table>`;
+        F('topItems').innerHTML = '<p class="faint">讀取中…</p>';
+        ichefItems(Y).then(rows => {
+          if (F('yearSel').value !== Y) return;
+          rows.filter(r => ichefDay(r.day)).forEach(r => { const x = it[r.item] = it[r.item] || { q: 0, a: 0 }; x.q += r.qty || 0; x.a += r.amount || 0; });
+          const top = Object.entries(it).filter(([n]) => !/服務費/.test(n)).sort((a, b) => b[1].q - a[1].q).slice(0, 15);
+          F('topItems').innerHTML = top.length ? `<table class="tbl"><tr><th>品項</th><th class="num">份數</th><th class="num">金額</th></tr>${top.map(([n, r]) => `<tr><td>${esc(n)}</td><td class="num">${r.q.toLocaleString('en-US')}</td><td class="num">${money(r.a)}</td></tr>`).join('')}</table>` : '<p class="faint">這一年沒有品項資料。</p>';
+        });
       }
+
+      // 關帳與短溢（iCHEF）：每天一列，列出當天的關帳金額、短溢、誰關的
+      closesP.then(cl => {
+        if (F('yearSel').value !== Y) return;
+        const rows = cl.filter(c => c.kind === 'daily' && new Date(c.at).toLocaleDateString('sv', { timeZone: 'Asia/Taipei' }).startsWith(Y));
+        F('closeBox').style.display = rows.length ? '' : 'none';
+        const off = rows.filter(c => Number(c.short)), sum = off.reduce((a, c) => a + Number(c.short), 0);
+        F('closeNote').textContent = `${rows.length} 次關帳・有短溢 ${off.length} 次${off.length ? `，合計 ${sum > 0 ? '+' : ''}${Math.round(sum).toLocaleString('en-US')}` : ''}`;
+        F('closeTbl').innerHTML = `<tr><th>關帳時間</th><th>關帳人</th><th class="num">金額</th><th class="num">短溢</th></tr>` + rows.map(c => {
+          const sh = Number(c.short) || 0;
+          return `<tr><td>${new Date(c.at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</td><td>${esc(c.manager || '')}</td><td class="num">${money(c.total)}</td><td class="num chg ${sh > 0 ? 'up' : sh < 0 ? 'dn' : ''}">${sh ? (sh > 0 ? '+' : '') + Math.round(sh) : '—'}</td></tr>`;
+        }).join('');
+      });
     }
 
     render(years[0]);
