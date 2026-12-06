@@ -562,6 +562,11 @@
 
     await load(); renderProd();
     // 收銀 App「設定」：出單機是自己一個頁籤（?sec=print），商品・註記那頁就不放出單機
+    // 商品、註記、配方只能在電腦後台改；iPad 收銀 App 只開放出單機設定
+    if (/JibuPOS/.test(navigator.userAgent) && !/[?&]sec=print/.test(location.search)) {
+      F('app').innerHTML = '<div class="card" style="text-align:center; padding:48px 20px"><h2 class="card-h">請在電腦後台修改</h2><p class="faint" style="margin:6px 0 0">商品、註記、配方用量只能在電腦上的「店務 → 收銀設定」修改，改完收銀會馬上更新。</p></div>';
+      F('app').style.opacity = 1; return;
+    }
     if (/[?&]embed=1/.test(location.search)) {
       const toPrint = /[?&]sec=print/.test(location.search), pb = F('secTabs').querySelector('[data-s="print"]');
       if (toPrint) { pb.click(); F('secTabs').style.display = 'none'; } else pb.style.display = 'none';

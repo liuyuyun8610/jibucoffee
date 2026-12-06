@@ -356,7 +356,6 @@
   <div class="pane" id="vSettings" style="display:none">
     <div class="set-tabs" id="setTabs">
       <button class="on" data-s="tables.html">座位區與桌位</button>
-      <button data-s="pos-admin.html">商品・註記</button>
       <button data-s="pos-admin.html?sec=print">出單機</button>
       <button data-s="customers.html">客人資料</button>
     </div>
@@ -590,15 +589,24 @@
     const signed = n => n > 0 ? ' +' + n : n < 0 ? ' −' + Math.abs(n) : '';
     let curCat = cats[0] && cats[0].id;
     // 重新載入菜單（點餐中、選項視窗開著時不動，避免畫面跳）
+    let menuDirty = false;
     async function refreshMenu(force) {
       if (!force && Date.now() - menuAt < 20000) return;
-      if (document.querySelector('#optMask.show')) return;
+      if (document.querySelector('#optMask.show')) { menuDirty = true; return; }   // 選項視窗開著：關掉後再更新
+      menuDirty = false;
       if (await loadMenu()) return;
       if (!cats.find(c => c.id === curCat)) curCat = cats[0] && cats[0].id;
       renderCats(); renderItems();
     }
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMenu(true); });
     setInterval(() => refreshMenu(false), 120000);
+    setInterval(() => { if (menuDirty) refreshMenu(true); }, 3000);
+    // 後台一改菜單（分類、品項、價格、註記）就即時更新（Supabase Realtime，db/81）
+    let rtT = null;
+    const onMenuChange = () => { clearTimeout(rtT); rtT = setTimeout(() => refreshMenu(true), 400); };
+    const rt = sb.channel('pos-menu');
+    ['pos_categories', 'pos_products', 'pos_modifiers', 'pos_product_modifiers'].forEach(t => rt.on('postgres_changes', { event: '*', schema: 'public', table: t }, onMenuChange));
+    rt.subscribe(st => { if (st === 'SUBSCRIBED') refreshMenu(true); });   // 斷線重連後也補抓一次
 
     // ── 左：分類與品項 ──
     function renderCats() { F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name)}</button>`).join(''); }
