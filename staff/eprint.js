@@ -52,6 +52,34 @@
     return wrap(b);
   }
 
+  /* 電子發票證明聯（2026-12-06）：58mm 紙（寬 5.7cm），版面依財政部「電子發票證明聯一維及二維條碼規格」。
+     inv = { store, no:'AB12345678', at: Date/ISO, random:'1234', total, seller:'統編', buyer:'統編或空',
+             barcode:'11504AB123456781234'（可省略，自動組）, qrLeft, qrRight }（兩個 QR 字串由加值中心回傳）
+     opt.reprint＝補印（證明聯只能印一次，補印要標「補印」） */
+  const pad2 = n => String(n).padStart(2, '0');
+  function invPeriod(d) {   // → { text:'115年01-02月', code:'11502' }（期別取偶數月）
+    const y = d.getFullYear() - 1911, m2 = Math.ceil((d.getMonth() + 1) / 2) * 2;
+    return { text: `${y}年${pad2(m2 - 1)}-${pad2(m2)}月`, code: `${y}${pad2(m2)}` };
+  }
+  function invoiceXml(inv, opt = {}) {
+    const d = new Date(inv.at || Date.now()), per = invPeriod(d);
+    const no = String(inv.no).replace('-', ''), noTxt = no.slice(0, 2) + '-' + no.slice(2);
+    const when = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const code39 = inv.barcode || (per.code + no + inv.random);
+    let b = '<text align="center"/>';
+    if (opt.reprint) b += `<text reverse="true" em="true"/>${T(' 補印 ')}<text reverse="false" em="false"/>${NL}`;
+    b += `<text dw="true" dh="true" em="true"/>${T(inv.store || '一坨咖啡')}${NL}${T('電子發票證明聯')}${NL}${T(per.text)}${NL}${T(noTxt)}${NL}<text dw="false" dh="false" em="false"/>`;
+    b += `<text align="left"/>${T(when + (inv.buyer ? '  格式 25' : ''))}${NL}`;
+    b += `${T(padLR('隨機碼 ' + inv.random, '總計 ' + inv.total))}${NL}`;
+    b += `${T(padLR('賣方 ' + inv.seller, inv.buyer ? '買方 ' + inv.buyer : ''))}${NL}`;
+    b += `<feed unit="8"/><text align="center"/><barcode type="code39" hri="none" width="1" height="48">${xe(code39)}</barcode>${NL}`;
+    // 兩個 QR 並排（頁面模式）；每個至少 1.5cm，四周留白 0.2cm
+    b += `<page><area x="0" y="0" width="360" height="190"/>`
+      + `<position x="12" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrLeft || '')}</symbol>`
+      + `<position x="192" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrRight || '**')}</symbol></page>`;
+    return wrap(b);
+  }
+
   /* 送到印表機：只在 iPad 收銀 App 內，由原生外掛 EposPrinter 用 http 直連印表機（不用信任憑證）。
      成功回 {ok:true}；失敗回 {ok:false, error} */
   async function send(host, xml, timeoutMs = 10000) {
@@ -89,5 +117,5 @@
     setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1500); }, 250);
   }
 
-  window.EPrint = { ticketXml, receiptXml, send, ticketHtml, browserPrint, padLR, width: w };
+  window.EPrint = { ticketXml, receiptXml, invoiceXml, invPeriod, send, ticketHtml, browserPrint, padLR, width: w };
 })();
