@@ -23,6 +23,7 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .det-empty { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: #f6f1ea; color: #615C5A; font-size: 14px; }
     .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
     .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
     .rs-chips button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
@@ -701,6 +702,10 @@
           ${i.mods.length || i.note ? `<span class="mods">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}
         </div>`).join('')}`).join('');
       F('detTotal').textContent = money(o.total);
+      // 品項都刪光了：單留著（取餐號、桌位不變），提示加點或整筆作廢；不能結帳
+      const live = o.pos_order_items.filter(i => !i.voided).length;
+      if (!live) F('detLines').insertAdjacentHTML('beforeend', '<p class="det-empty">品項都刪掉了。按「加點」重新點正確的，或「整筆作廢」。</p>');
+      F('detPay').disabled = !live;
       const cn = o.pos_customers && o.pos_customers.name;
       F('detCust').textContent = cn ? `客人：${cn}（點此更換）` : '記到客人（可不選）';
       F('detCust').style.color = cn ? 'var(--accent-deep)' : '';
@@ -717,7 +722,7 @@
       askReason(`刪除「${b.dataset.nm}」`, '客人取消或點錯時用。會留下紀錄。', async r => {
         const { error } = await sb.rpc('pos_void_item', { p_item: Number(b.dataset.vi), p_reason: r });
         if (error) return toast(error.message, 'error');
-        toast('已刪除'); await loadOpen(); const o = openOrders.find(x => x.id === det.id); if (o) openDetail(o); else show('detMask', false);
+        toast('已刪除，可以按「加點」補上正確的'); await loadOpen(); const o = openOrders.find(x => x.id === det.id); if (o) openDetail(o); else show('detMask', false);
       });
     });
     F('detVoid').onclick = () => askReason(`作廢 ${det.ticket_no} 號整張單`, '整張單都不算營收，會留下紀錄。', async r => {
