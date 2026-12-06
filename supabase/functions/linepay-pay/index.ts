@@ -67,6 +67,26 @@ async function refund(admin: any, uid: string, caller: any, b: any) {
   const { data: o } = await admin.from('pos_orders').select('id,status,pay_method,total,linepay_order_id,linepay_txn,linepay_refund_txn').eq('id', orderId).maybeSingle();
   if (!o) return json({ error: '找不到這張單' }, 404);
   if (o.linepay_refund_txn) return json({ error: '這張單已經退過款了' }, 400);
+  // AA／分次收款：把每一筆 LINE Pay 分次款各自退掉，再作廢（現金、轉帳的部分要店員自己退給客人）
+  const { data: parts } = await admin.from('pos_payments').select('id,method,amount,linepay_order_id,refunded_at').eq('order_id', orderId);
+  if ((parts || []).length) {
+    const lps = parts.filter((p: any) => p.method === 'linepay' && !p.refunded_at);
+    for (const p of lps) {
+      let r: any = null;
+      try { r = await lpCall('POST', `/v4/payments/orders/${encodeURIComponent(p.linepay_order_id)}/refund`, {}, 25000); } catch (_) { /* 逾時 */ }
+      if (!r || r.returnCode === '1165') {
+        const chk = await lpCall('GET', `/v4/payments/orders/${encodeURIComponent(p.linepay_order_id)}/check`, null, 25000).catch(() => null);
+        if (chk?.returnCode === '0000' && (chk.info?.status === 'REFUND' || chk.info?.status === 'CANCEL')) r = { returnCode: '0000', info: { refundTransactionId: 'checked' } };
+        else if (!r) return json({ error: `LINE Pay 沒有回應（$${p.amount} 那筆），請稍後再按一次退款（不會重複退）` }, 504);
+      }
+      if (r.returnCode !== '0000') return json({ error: `$${p.amount} 那筆退款失敗：${LP_MSG[String(r.returnCode)] || r.returnCode}` }, 400);
+      await admin.rpc('pos_payment_refunded', { p_payment: p.id, p_refund_txn: String(r.info?.refundTransactionId || '') });
+    }
+    const cashBack = parts.filter((p: any) => p.method !== 'linepay' && !p.refunded_at).reduce((a: number, p: any) => a + p.amount, 0);
+    const { data: done, error } = await admin.rpc('pos_linepay_refunded', { p_order: orderId, p_staff: uid, p_refund_txn: 'AA', p_reason: reason });
+    if (error) return json({ error: `LINE Pay 已退款，但作廢失敗：${error.message}` }, 500);
+    return json({ ...done, refunded_linepay: lps.reduce((a: number, p: any) => a + p.amount, 0), cash_back: cashBack });
+  }
   if (o.status !== 'paid' || o.pay_method !== 'linepay' || !o.linepay_order_id || !o.linepay_txn) return json({ error: '這張不是 LINE Pay 掃碼收款的單，不能從這裡退' }, 400);
   const path = `/v4/payments/orders/${encodeURIComponent(o.linepay_order_id)}/refund`;
   let res: any = null;
@@ -111,9 +131,13 @@ Deno.serve(async (req) => {
 
     // 1) 重算金額、記下這次的 LINE Pay orderId（每次掃碼都換新的，避免重複單號）
     const lpOrder = `JIBU-${orderId.slice(0, 8)}-${Date.now()}`;
-    const { data: prep, error: pe } = await admin.rpc('pos_linepay_prepare', { p_order: orderId, p_lp_order: lpOrder });
+    // AA／分次收款（db/91）：有帶 part_amount 就只扣這個人的部分
+    const part = b.part_amount != null ? Math.round(Number(b.part_amount)) : null;
+    const { data: prep, error: pe } = part != null
+      ? await admin.rpc('pos_linepay_prepare_part', { p_order: orderId, p_amount: part })
+      : await admin.rpc('pos_linepay_prepare', { p_order: orderId, p_lp_order: lpOrder });
     if (pe) return json({ error: pe.message }, 400);
-    const amount = Number(prep.total);
+    const amount = part != null ? part : Number(prep.total);
 
     // 2) 扣款（官方建議讀取逾時至少 40 秒）；逾時就查狀態
     let res: any = null, timedOut = false;
@@ -142,9 +166,9 @@ Deno.serve(async (req) => {
     }
 
     // 3) 記成已結帳
-    const { data: done, error: se } = await admin.rpc('pos_linepay_settle', {
-      p_client: client, p_order: orderId, p_staff: user.id, p_txn: String(info.transactionId || ''), p_amount: amount, p_carrier: carrier, p_buyer_ban: buyerBan, p_npoban: npoban,
-    });
+    const { data: done, error: se } = part != null
+      ? await admin.rpc('pos_linepay_settle_part', { p_client: client, p_order: orderId, p_staff: user.id, p_txn: String(info.transactionId || ''), p_amount: amount, p_lp_order: lpOrder, p_carrier: carrier, p_buyer_ban: buyerBan, p_npoban: npoban })
+      : await admin.rpc('pos_linepay_settle', { p_client: client, p_order: orderId, p_staff: user.id, p_txn: String(info.transactionId || ''), p_amount: amount, p_carrier: carrier, p_buyer_ban: buyerBan, p_npoban: npoban });
     if (se) return json({ error: `LINE Pay 已扣款，但記帳失敗：${se.message}。請截圖給老闆（交易 ${info.transactionId}）`, txn: String(info.transactionId || '') }, 500);
     return json({ ...done, txn: String(info.transactionId || '') });
   } catch (e) {

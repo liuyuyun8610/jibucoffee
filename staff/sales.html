@@ -93,7 +93,7 @@
 
     const [ic, po] = await Promise.all([
       sb.from('ichef_daily').select('*').order('day'),
-      sb.from('pos_orders').select('business_date,total,pay_method,pos_order_items(name,qty,line_total,voided)').eq('status', 'paid'),
+      sb.from('pos_orders').select('business_date,total,pay_method,pos_order_items(name,qty,line_total,voided),pos_payments(method,amount,refunded_at)').eq('status', 'paid'),
     ]);
     if (ic.error) { toast(ic.error.message, 'error'); return; }
     // 合併成每日：iCHEF 優先，沒 iCHEF 的日子用收銀
@@ -178,7 +178,7 @@
       F('posBox').style.display = os.length ? '' : 'none';
       if (os.length) {
         const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' }, pm = {};
-        os.forEach(o => pm[o.pay_method] = (pm[o.pay_method] || 0) + o.total);
+        os.forEach(o => { if (o.pay_method === 'mixed') (o.pos_payments || []).filter(p => !p.refunded_at).forEach(p => pm[p.method] = (pm[p.method] || 0) + p.amount); else pm[o.pay_method] = (pm[o.pay_method] || 0) + o.total; });   // AA 單按分次款拆開算
         const tot = Object.values(pm).reduce((a, b) => a + b, 0);
         F('payMix').innerHTML = `<div class="wk" style="grid-template-columns:76px 1fr 120px">${Object.entries(pm).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${PAY[k] || k}</span><div class="b" style="width:${v / tot * 100}%"></div><span class="n">${money(v)}（${Math.round(v / tot * 100)}%）</span>`).join('')}</div>`;
         const it = {};

@@ -69,6 +69,19 @@
     .pu-pad button { height: 64px; border: 0; border-radius: 14px; background: #f6f1ea; color: #3b3029; font: 600 24px var(--f-sans); cursor: pointer; }
     .pu-pad button:active { background: #e9e1d6; }
     .pu-pad button.fn { font-size: 15px; font-weight: 500; color: #615C5A; background: transparent; }
+    .aa-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
+    .aa-step { display: grid; grid-template-columns: 44px auto auto 44px; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+    .aa-step button { height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 20px; color: #615C5A; cursor: pointer; }
+    .aa-step b { font: 700 20px var(--f-sans); color: #3b3029; min-width: 24px; text-align: center; }
+    .aa-sum { display: flex; justify-content: space-between; padding: 10px 14px; border-radius: 12px; background: #f6f1ea; margin-bottom: 10px; font-size: 14px; color: #615C5A; }
+    .aa-sum b { font: 700 18px var(--f-sans); color: #3b3029; font-variant-numeric: tabular-nums; }
+    .aa-row { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .aa-row .who { font-size: 14px; color: var(--ink-faint); }
+    .aa-row .amt { font: 700 18px var(--f-sans); color: #3b3029; font-variant-numeric: tabular-nums; }
+    .aa-row .acts { display: flex; gap: 6px; }
+    .aa-row .acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #615C5A; font: 14px var(--f-sans); cursor: pointer; }
+    .aa-row .ok { font-size: 14px; color: #4f7a52; font-weight: 500; }
+    .aa-cash { margin-top: 12px; padding: 12px; border-radius: 12px; background: #faf7f2; }
     .inv-line { font-size: 14px; color: #615C5A; font-variant-numeric: tabular-nums; }
     .inv-tag { font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
     .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
@@ -561,13 +574,29 @@
         <h3 class="modal-h">結帳 <span class="faint" id="payWho"></span></h3>
         <div class="sum"><span class="k">應收</span><span class="v" id="payTotal"></span></div>
         <div class="seg2" id="paySeg">
-          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="transfer">轉帳</button>
+          <button class="on" data-p="cash">現金</button><button data-p="linepay">LINE Pay</button><button data-p="transfer">轉帳</button><button data-p="aa">AA 分開付</button>
         </div>
         <div id="cashBox">
           <label class="label">收現</label>
           <input class="input" id="cashIn" type="number" inputmode="numeric" min="0" style="font-size:20px; padding:12px" />
           <div class="bigcash" id="bigcash"></div>
           <div class="change" id="changeBox"><span class="k">找零</span><span class="v" id="changeV">—</span></div>
+        </div>
+        <!-- AA／分次收款（db/91）：幾個人平分，每人各自用現金、轉帳或 LINE Pay，收齊才結帳 -->
+        <div id="aaBox" style="display:none">
+          <div class="aa-head"><span class="label" style="margin:0">幾個人分</span>
+            <div class="aa-step"><button type="button" data-aa="-1" aria-label="少一人">−</button><b id="aaN">2</b><span>人</span><button type="button" data-aa="1" aria-label="多一人">+</button></div></div>
+          <div class="aa-sum"><span>已收 <b id="aaPaid">$0</b></span><span>還差 <b id="aaLeft">$0</b></span></div>
+          <div id="aaList"></div>
+          <div class="aa-cash" id="aaCash" style="display:none">
+            <div class="label" id="aaCashT"></div>
+            <input class="input" id="aaCashIn" type="number" inputmode="numeric" min="0" style="font-size:20px; padding:12px" />
+            <div class="bigcash" id="aaBig"></div>
+            <div class="change"><span class="k">找零</span><span class="v" id="aaChange">—</span></div>
+            <div style="display:flex; gap:8px; margin-top:10px"><button type="button" class="btn btn-ghost" id="aaCashNo">取消</button><button type="button" class="pay-btn" id="aaCashOk" style="flex:1">收這筆</button></div>
+          </div>
+          <div class="lp-st" id="aaSt" role="status" aria-live="polite"></div>
+          <div style="height:14px"></div>
         </div>
         <div id="lpBox" style="display:none">
           <button class="pay-btn" id="lpScan" type="button">掃客人的 LINE Pay 付款碼</button>
@@ -645,7 +674,7 @@
     const F = id => document.getElementById(id);
     F('posOut').onclick = async () => { if (!confirm('登出收銀？')) return; await sb.auth.signOut(); location.replace('login.html'); };
     const money = n => '$' + Number(n || 0).toLocaleString('en-US');
-    const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' };
+    const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳', mixed: 'AA 分開付', aa: 'AA 分開付' };
     const hm = s => new Date(s).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
     const show = (id, on) => F(id).classList.toggle('show', on);
@@ -1046,12 +1075,81 @@
       setInv(canSkip && !invCfg.default_issue ? 'none' : 'paper'); syncPay();
       F('payForm').style.display = ''; F('payDone').style.display = 'none';
       show('payMask', true);
+      loadAA(true);
+    }
+
+    // ── AA／分次收款 ──
+    let aaN = 2, aaPays = [], aaCashAmt = 0, aaBusy = false;
+    const aaPaidSum = () => aaPays.filter(p => !p.refunded_at).reduce((a, p) => a + p.amount, 0);
+    async function loadAA(fromOpen) {
+      const { data } = await sb.from('pos_payments').select('*').eq('order_id', payOrder.id).order('id');
+      aaPays = (data || []).filter(p => !p.refunded_at);
+      if (fromOpen) {   // 已經收過一部分：直接進 AA，人數至少「已付人數＋1」
+        if (aaPays.length) { aaN = Math.max(2, aaPays.length + 1); pay = 'aa'; [...F('paySeg').children].forEach(x => x.classList.toggle('on', x.dataset.p === 'aa')); syncPay(); }
+        else aaN = 2;
+        [...F('paySeg').children].forEach(x => { if (x.dataset.p !== 'aa') x.disabled = aaPays.length > 0; });
+      }
+      if (pay === 'aa') drawAA();
+    }
+    function aaParts() {   // 還沒付的人：剩下的錢平分（除不盡的 1 元給前面的人）
+      const left = payOrder.total - aaPaidSum(), n = Math.max(1, aaN - aaPays.length), base = Math.floor(left / n), extra = left - base * n;
+      return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0)).filter(v => v > 0);
+    }
+    function drawAA() {
+      F('aaN').textContent = aaN; F('aaPaid').textContent = money(aaPaidSum()); F('aaLeft').textContent = money(payOrder.total - aaPaidSum());
+      const M = { cash: '現金', transfer: '轉帳', linepay: 'LINE Pay' };
+      F('aaList').innerHTML = aaPays.map((p, i) => `<div class="aa-row"><span class="who">第 ${i + 1} 位</span><span class="amt">${money(p.amount)}</span><span class="ok">✓ ${M[p.method]}</span></div>`).join('')
+        + aaParts().map((v, i) => `<div class="aa-row"><span class="who">第 ${aaPays.length + i + 1} 位</span><span class="amt">${money(v)}</span>
+          <span class="acts"><button type="button" data-aap="cash" data-v="${v}">現金</button><button type="button" data-aap="transfer" data-v="${v}">轉帳</button><button type="button" data-aap="linepay" data-v="${v}">LINE Pay</button></span></div>`).join('');
+    }
+    F('aaBox').addEventListener('click', e => {
+      const st = e.target.closest('[data-aa]');
+      if (st) { aaN = Math.min(20, Math.max(aaPays.length + 1, 2, aaN + Number(st.dataset.aa))); F('aaCash').style.display = 'none'; return drawAA(); }
+      const b = e.target.closest('[data-aap]'); if (!b || aaBusy) return;
+      const v = Number(b.dataset.v);
+      if (b.dataset.aap === 'cash') {
+        aaCashAmt = v; F('aaCashT').textContent = `這位付 ${money(v)}，收現`; F('aaCashIn').value = '';
+        F('aaBig').innerHTML = [v, ...[100, 500, 1000].map(x => Math.ceil(v / x) * x)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 4).map(x => `<button data-c="${x}">${x === v ? '剛好' : money(x)}</button>`).join('');
+        F('aaChange').textContent = '—'; F('aaCash').style.display = ''; F('aaCashIn').focus(); return;
+      }
+      if (b.dataset.aap === 'transfer') { if (confirm(`確認已收到轉帳 ${money(v)}？`)) aaPay('transfer', v); return; }
+      if (b.dataset.aap === 'linepay') aaLinePay(v);
+    });
+    F('aaBig').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; F('aaCashIn').value = b.dataset.c; F('aaCashIn').dispatchEvent(new Event('input')); });
+    F('aaCashIn').addEventListener('input', () => { const c = Number(F('aaCashIn').value); F('aaChange').textContent = F('aaCashIn').value === '' ? '—' : c < aaCashAmt ? '還差 ' + money(aaCashAmt - c) : money(c - aaCashAmt); });
+    F('aaCashNo').onclick = () => F('aaCash').style.display = 'none';
+    F('aaCashOk').onclick = () => { const c = Number(F('aaCashIn').value); if (!(c >= aaCashAmt)) return toast('收現金額不足', 'error'); aaPay('cash', aaCashAmt, c); };
+    async function aaPay(method, amount, cash) {
+      const iv = invoiceOpt(); if (iv === false) return;
+      aaBusy = true;
+      const { data, error } = await sb.rpc('pos_add_payment', { p_client: uuid(), p_order: payOrder.id, p_method: method, p_amount: amount, p_cash: cash ?? null, p_carrier: iv.carrier, p_buyer_ban: iv.buyer_ban, p_npoban: iv.npoban });
+      aaBusy = false;
+      if (error) return toast('沒有收到：' + error.message, 'error');
+      F('aaCash').style.display = 'none';
+      if (method === 'cash' && data.change_due) toast(`找零 ${money(data.change_due)}`);
+      aaAfter(data);
+    }
+    async function aaLinePay(amount) {
+      const code = await scanCode(`掃 LINE Pay 付款碼（${money(amount)}）`); if (!code) return;
+      const iv = invoiceOpt(); if (iv === false) return;
+      aaBusy = true; F('aaSt').className = 'lp-st show busy'; F('aaSt').innerHTML = `${IC_SPIN}<div>向 LINE Pay 請款 ${money(amount)} 中…最久約 40 秒</div>`;
+      const { data, error } = await sb.functions.invoke('linepay-pay', { body: { order_id: payOrder.id, one_time_key: String(code).replace(/\D/g, ''), client_uuid: uuid(), part_amount: amount, carrier: iv.carrier, buyer_ban: iv.buyer_ban, npoban: iv.npoban } });
+      aaBusy = false; F('aaSt').className = 'lp-st'; F('aaSt').innerHTML = '';
+      if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} return toast('LINE Pay 沒有收到：' + msg, 'error'); }
+      aaAfter(data);
+    }
+    async function aaAfter(data) {
+      if (data.done) { [...F('paySeg').children].forEach(x => x.disabled = false); return payDone(data, `AA ${aaN} 人分開付 ${money(data.total)}`); }
+      await loadAA(false); toast(`已收 ${money(aaPaidSum())}，還差 ${money(payOrder.total - aaPaidSum())}`);
+      if (curView === 'floor') loadFloor(); else if (curView === 'open') loadOpen();
     }
     function syncPay() {
       F('cashBox').style.display = pay === 'cash' ? '' : 'none';
       F('lpBox').style.display = pay === 'linepay' ? '' : 'none';
-      F('nonCashHint').style.display = pay === 'cash' || pay === 'linepay' ? 'none' : '';
-      F('payOk').style.display = pay === 'linepay' ? 'none' : '';
+      F('aaBox').style.display = pay === 'aa' ? '' : 'none';
+      F('nonCashHint').style.display = pay === 'transfer' ? '' : 'none';
+      F('payOk').style.display = pay === 'linepay' || pay === 'aa' ? 'none' : '';
+      if (pay === 'aa') drawAA();
       updChange();
     }
     function updChange() {
@@ -1213,13 +1311,15 @@
     async function loadOrders() {
       const d = F('oPick').value || todayStr();
       F('oDate').textContent = d.replace(/-/g, '/');
-      const { data: os, error } = await sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name)').eq('business_date', d).order('ticket_no', { ascending: false });
+      const { data: os, error } = await sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name), pos_payments(method,amount,refunded_at)').eq('business_date', d).order('ticket_no', { ascending: false });
       if (error) { F('oList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
       dayOrders = os;
       const { data: invs } = await sb.from('pos_invoices').select('*').in('order_id', os.map(o => o.id).concat(['00000000-0000-0000-0000-000000000000']));
       dayInv = Object.fromEntries((invs || []).map(x => [x.order_id, x]));
       const ok = os.filter(o => o.status === 'paid'), open = os.filter(o => o.status === 'open');
-      const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
+      // AA（mixed）的單按每一筆分次款算進各付款方式
+      const byM = (o, k) => o.pay_method === 'mixed' ? (o.pos_payments || []).filter(p => p.method === k && !p.refunded_at).reduce((a, p) => a + p.amount, 0) : (o.pay_method === k ? o.total : 0);
+      const sum = k => ok.reduce((s, o) => s + (k ? byM(o, k) : o.total), 0);
       F('oStats').innerHTML = [['已結帳營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
         ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['轉帳', money(sum('transfer'))],
         ['未結帳', open.length ? `${open.length} 張` : '0'], ['作廢', os.filter(o => o.status === 'void' && !o.merged_into).length]]
@@ -1231,7 +1331,7 @@
           <span class="no">${o.ticket_no}</span>
           <div><div class="its">${its.map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '') + (i.mods.length ? `（${esc(i.mods.map(m => m.name).join('、'))}）` : '')).join('、')}</div>
             <div class="meta">${hm(o.created_at)}・${o.dine}${o.table_label ? '・' + esc(o.table_label) : ''}・${o.status === 'paid' ? PAY[o.pay_method] + ' ' + hm(o.paid_at) + ' 結帳' : ST[o.status]}${o.status === 'void' ? '：' + esc(o.void_reason) : ''}</div></div>
-          <div class="r"><div>${money(o.total)}</div>${invCell(o)}${o.status !== 'void' ? `<button class="btn btn-ghost btn-sm" data-oc="${o.id}">${o.pos_customers ? esc(o.pos_customers.name) : '記客人'}</button>` : ''}${o.status === 'paid' && o.linepay_txn && !o.linepay_refund_txn ? (me.role === 'owner' ? `<button class="btn btn-danger btn-sm" data-refund="${o.id}" data-no="${o.ticket_no}" data-amt="${o.total}">LINE Pay 退款</button>` : '') : o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
+          <div class="r"><div>${money(o.total)}</div>${invCell(o)}${o.status !== 'void' ? `<button class="btn btn-ghost btn-sm" data-oc="${o.id}">${o.pos_customers ? esc(o.pos_customers.name) : '記客人'}</button>` : ''}${o.status === 'paid' && ((o.linepay_txn && !o.linepay_refund_txn) || (o.pos_payments || []).some(p => p.method === 'linepay' && !p.refunded_at)) ? (me.role === 'owner' ? `<button class="btn btn-danger btn-sm" data-refund="${o.id}" data-no="${o.ticket_no}" data-amt="${o.total}">LINE Pay 退款</button>` : '') : o.status === 'paid' && canVoid ? `<button class="btn btn-danger btn-sm" data-void="${o.id}" data-no="${o.ticket_no}">作廢</button>` : ''}</div>
         </div>`;
       }).join('') : '<p class="faint">這天還沒有訂單。</p>';
       const rank = {};
@@ -1255,7 +1355,7 @@
         rf.disabled = true; rf.textContent = '退款中…';
         const { data, error } = await sb.functions.invoke('linepay-pay', { body: { action: 'refund', order_id: rf.dataset.refund, reason: r } });
         if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} rf.disabled = false; rf.textContent = 'LINE Pay 退款'; return toast('沒有退款：' + msg, 'error'); }
-        toast(`已退款 ${money(data.total)}，${data.ticket_no} 號已作廢`); await voidInvoice(rf.dataset.refund, 'LINE Pay 退款'); loadOrders();
+        toast(data.cash_back ? `LINE Pay 已退 ${money(data.refunded_linepay)}，${data.ticket_no} 號已作廢；現金／轉帳 ${money(data.cash_back)} 請另外退給客人` : `已退款 ${money(data.total)}，${data.ticket_no} 號已作廢`); await voidInvoice(rf.dataset.refund, 'LINE Pay 退款'); loadOrders();
       });
       const b = e.target.closest('[data-void]'); if (!b) return;
       askReason(`作廢 ${b.dataset.no} 號`, '已結帳的單作廢後不算營收，現金要記得退給客人。', async r => {
