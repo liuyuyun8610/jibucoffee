@@ -23,6 +23,12 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .whits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .whits:empty { display: none; }
+    .whits button { min-height: 44px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; text-align: left; }
+    .whits button small { color: var(--ink-faint); margin-left: 6px; }
+    .crow { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+    .crow .meta { grid-column: 1 / -1; color: var(--ink-faint); font-size: 13px; }
     .set-tabs { display: flex; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: #fff; }
     .set-tabs button { padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink-soft); font-family: var(--f-sans); font-size: 14px; cursor: pointer; }
     .set-tabs button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; }
@@ -247,7 +253,7 @@
                 <div class="seg2" id="wTitle" style="margin:0; flex:none; width:180px"><button type="button" class="on" data-t="小姐">小姐</button><button type="button" data-t="先生">先生</button></div>
               </div>
             </div>
-            <div class="field"><label class="label">電話</label><input class="input" id="wPhone" type="tel" inputmode="tel" placeholder="0912 345 678" autocomplete="off" /></div>
+            <div class="field"><label class="label">電話</label><input class="input" id="wPhone" type="tel" inputmode="tel" placeholder="0912 345 678" autocomplete="off" /><div class="whits" id="wHits"></div></div>
             <div class="field">
               <label class="label">幾位</label>
               <div class="ppl" id="wPpl"></div>
@@ -260,6 +266,10 @@
             <h2 class="card-h">等候中 <span class="faint" id="wSum"></span></h2>
             <div id="wList"></div>
             <div id="wDoneBox" style="margin-top:14px"></div>
+            <details id="wBook" style="margin-top:14px"><summary class="faint" style="cursor:pointer">客人電話簿 <span id="wBookN"></span></summary>
+              <input class="input" id="wBookQ" placeholder="搜尋姓或電話" autocomplete="off" style="margin:10px 0 6px" />
+              <div id="wBookList"></div>
+            </details>
           </div>
         </div>
       </div>
@@ -819,6 +829,40 @@
       F('wDoneBox').innerHTML = done.length ? `<details><summary class="faint" style="cursor:pointer">今天已處理 ${done.length} 組</summary>${done.map(r => `<div class="wrow done"><div class="no" style="font-size:20px">${r.queue_no}</div><div><div class="nm">${esc(r.name)}・${r.party_size} 位</div><div class="meta">${r.status === 'seated' ? '已入座' + (r.table_id && tl[r.table_id] ? ' ' + esc(tl[r.table_id]) : '') : '已取消'}・${r.done_at ? hm(r.done_at) : ''}</div></div><div></div></div>`).join('')}</details>` : '';
     }
     async function refreshWaitCount() { const { count } = await sb.from('pos_waitlist').select('id', { count: 'exact', head: true }).eq('day', todayStr()).eq('status', 'waiting'); setWaitBadge(count || 0); }
+    // 客人電話簿：候位留過電話的客人自動記下（db/67），打電話時跳出來直接帶入
+    const digits = v => String(v || '').replace(/\D/g, '');
+    const fmtPhone = p => p.length === 10 && p.startsWith('09') ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p;
+    const splitName = n => { const m = String(n).match(/^(.*?)(小姐|先生)$/); return m ? [m[1], m[2]] : [n, null]; };
+    const setTitle = t => { wTitle = t; [...F('wTitle').children].forEach(x => x.classList.toggle('on', x.dataset.t === t)); };
+    let hitT = null, hitRows = [];
+    F('wPhone').addEventListener('input', () => {
+      clearTimeout(hitT); const d = digits(F('wPhone').value);
+      if (d.length < 4) { F('wHits').innerHTML = ''; return; }
+      hitT = setTimeout(async () => {
+        const { data } = await sb.from('pos_customers').select('phone,name,visits').like('phone', d + '%').order('last_seen', { ascending: false }).limit(4);
+        if (digits(F('wPhone').value) !== d) return;
+        hitRows = data || [];
+        F('wHits').innerHTML = hitRows.map((c, i) => `<button type="button" data-h="${i}">${esc(c.name)}<small>${esc(fmtPhone(c.phone))}・來過 ${c.visits} 次</small></button>`).join('');
+      }, 200);
+    });
+    F('wHits').addEventListener('click', e => {
+      const b = e.target.closest('[data-h]'); if (!b) return; const c = hitRows[b.dataset.h];
+      const [sur, t] = splitName(c.name); F('wName').value = sur; if (t) setTitle(t);
+      F('wPhone').value = fmtPhone(c.phone); F('wHits').innerHTML = '';
+    });
+    let bookRows = [];
+    const drawBook = () => {
+      const q = F('wBookQ').value.trim(), qd = digits(q);
+      const rows = bookRows.filter(c => !q || c.name.includes(q) || (qd && c.phone.includes(qd)));
+      F('wBookList').innerHTML = rows.slice(0, 200).map(c => `<div class="crow"><b>${esc(c.name)}</b><a href="tel:${esc(c.phone)}">${esc(fmtPhone(c.phone))}</a><div class="meta">來過 ${c.visits} 次・最近 ${new Date(c.last_seen).toLocaleDateString('zh-TW')}</div></div>`).join('') || '<p class="faint" style="padding:12px 0">沒有符合的客人。</p>';
+    };
+    async function loadBook() {
+      const { data, error } = await sb.from('pos_customers').select('phone,name,visits,last_seen').order('last_seen', { ascending: false }).limit(2000);
+      if (error) { F('wBookList').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      bookRows = data || []; F('wBookN').textContent = `（${bookRows.length} 位）`; drawBook();
+    }
+    F('wBook').addEventListener('toggle', () => { if (F('wBook').open) loadBook(); });
+    F('wBookQ').addEventListener('input', drawBook);
     F('wAdd').onclick = async () => {
       const sur = F('wName').value.trim(), name = sur ? sur + wTitle : '', phone = F('wPhone').value.trim(), note = F('wNote').value.trim();
       if (!sur) { F('wName').focus(); return toast('請填姓氏', 'error'); }
@@ -828,8 +872,8 @@
       F('wAdd').disabled = false;
       if (error) return toast(error.message, 'error');
       toast(`已登記 ${data.queue_no} 號・${name}・${wSize} 位`);
-      F('wName').value = ''; wTitle = '小姐'; [...F('wTitle').children].forEach(x => x.classList.toggle('on', x.dataset.t === '小姐')); F('wPhone').value = ''; F('wNote').value = ''; F('wSize').value = ''; wSize = 2; drawPpl();
-      loadWait();
+      F('wName').value = ''; setTitle('小姐'); F('wPhone').value = ''; F('wHits').innerHTML = ''; F('wNote').value = ''; F('wSize').value = ''; wSize = 2; drawPpl();
+      loadWait(); if (F('wBook').open) loadBook();
     };
     F('wList').addEventListener('click', async e => {
       const b = e.target.closest('[data-wa]'); if (!b) return;
