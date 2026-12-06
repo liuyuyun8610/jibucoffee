@@ -63,26 +63,46 @@ Deno.serve(async (req) => {
       return json({ ok: true, invoice_number: inv.invoice_number });
     }
 
+    // ── 這張不開發票（結帳時手動關掉，後台有開「結帳時可手動開關」才用得到）──
+    if (b.action === 'skip') {
+      if (inv && inv.status === 'issued') return json({ error: '這張已經開過發票了' }, 400);
+      await admin.from('pos_orders').update({ no_invoice: true }).eq('id', orderId);
+      return json({ ok: true, skipped: true });
+    }
+
     // ── 開立（已開過就直接回傳）──
     if (inv && inv.status === 'issued') return json({ ...inv, dup: true });
-    const { data: o } = await admin.from('pos_orders').select('id,status,total,discount,ticket_no,carrier,buyer_ban,npoban').eq('id', orderId).maybeSingle();
+    const { data: cfg } = await admin.from('einvoice_settings').select('enabled').eq('id', 1).maybeSingle();
+    if (cfg && cfg.enabled === false) return json({ ok: true, skipped: true, reason: '後台已停用電子發票' });
+    const { data: o } = await admin.from('pos_orders').select('id,status,total,discount,ticket_no,carrier,buyer_ban,npoban,no_invoice').eq('id', orderId).maybeSingle();
     if (!o) return json({ error: '找不到這張單' }, 404);
+    if (o.no_invoice && !b.force) return json({ ok: true, skipped: true, reason: '這張結帳時選了不開發票' });
     if (o.status !== 'paid') return json({ error: '這張單還沒結帳，不能開發票' }, 400);
     if (!(o.total > 0)) return json({ error: '金額是 0，不用開發票' }, 400);
-    const { data: items } = await admin.from('pos_order_items').select('name,mods,qty,unit_price,mods_price,line_total').eq('order_id', orderId).eq('voided', false).order('id');
+    const { data: items } = await admin.from('pos_order_items').select('product_id,name,mods,qty,unit_price,mods_price,line_total').eq('order_id', orderId).eq('voided', false).order('id');
+    // 稅別（db/89，照 iCHEF「商品預設稅別與稅率」）：1 應稅、2 零稅、3 免稅；商品可各別設定時用商品自己的
+    const { data: st } = await admin.from('einvoice_settings').select('tax_type,tax_rate,per_product').eq('id', 1).maybeSingle();
+    const defType = st?.tax_type || 1, rate = Number(st?.tax_rate ?? 0.05);
+    const pids = [...new Set((items || []).map((i: any) => i.product_id).filter(Boolean))];
+    const { data: prods } = pids.length && st?.per_product ? await admin.from('pos_products').select('id,tax_type').in('id', pids) : { data: [] };
+    const typeOf = (pid: number) => (st?.per_product && (prods || []).find((p: any) => p.id === pid)?.tax_type) || defType;
     const lines = (items || []).map((i: any) => ({
       Description: (i.name + ((i.mods || []).length ? '（' + i.mods.map((m: any) => m.name).join('、') + '）' : '')).slice(0, 256),
-      Quantity: PAD(i.qty), UnitPrice: PAD(i.unit_price + i.mods_price), Amount: PAD(i.line_total), TaxType: '1',
+      Quantity: PAD(i.qty), UnitPrice: PAD(i.unit_price + i.mods_price), Amount: PAD(i.line_total), TaxType: String(typeOf(i.product_id)),
     }));
-    if (o.discount) lines.push({ Description: '折扣', Quantity: '1', UnitPrice: PAD(-o.discount), Amount: PAD(-o.discount), TaxType: '1' });
+    if (o.discount) lines.push({ Description: '折扣', Quantity: '1', UnitPrice: PAD(-o.discount), Amount: PAD(-o.discount), TaxType: String(defType) });
+    const sum = (t: number) => lines.filter(l => l.TaxType === String(t)).reduce((a, l) => a + Number(l.Amount), 0);
+    const s1 = sum(1), s2 = sum(2), s3 = sum(3);
+    if (s2) return json({ error: '這張單有「零稅率」商品，零稅率發票要填通關資料，收銀不支援；請到後台把稅別改回應稅或免稅' }, 400);
+    const types = [s1 && 1, s3 && 3].filter(Boolean) as number[];
     const ban = o.buyer_ban || '';
-    const sales = ban ? Math.round(o.total / 1.05) : o.total, tax = ban ? o.total - sales : 0;   // 打統編才分出 5% 稅額（含稅價）
+    const sales = ban ? Math.round(s1 / (1 + rate)) : s1, tax = ban ? s1 - sales : 0;   // 打統編才把應稅的部分分出稅額（含稅價）
     const payload: Record<string, unknown> = {
       OrderId: orderId, BuyerIdentifier: ban || '0000000000', BuyerName: ban || '客人',
       BuyerAddress: '', BuyerTelephoneNumber: '', BuyerEmailAddress: '', MainRemark: '',
       CarrierType: o.carrier ? '3J0002' : '', CarrierId1: o.carrier || '', CarrierId2: o.carrier || '', NPOBAN: o.npoban || '',
-      ProductItem: lines, SalesAmount: PAD(sales), FreeTaxSalesAmount: '0', ZeroTaxSalesAmount: '0',
-      TaxType: '1', TaxRate: '0.05', TaxAmount: PAD(tax), TotalAmount: PAD(o.total), DetailVat: 1,
+      ProductItem: lines, SalesAmount: PAD(sales), FreeTaxSalesAmount: PAD(s3), ZeroTaxSalesAmount: '0',
+      TaxType: types.length > 1 ? '9' : String(types[0] || defType), TaxRate: String(types.includes(1) ? rate : 0), TaxAmount: PAD(tax), TotalAmount: PAD(o.total), DetailVat: 1,
     };
     let r: any = null;
     try { r = await amego('/json/f0401', payload); }

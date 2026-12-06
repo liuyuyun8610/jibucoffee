@@ -256,7 +256,7 @@
     .lp-manual { display: flex; gap: 8px; margin-top: 8px; }
     /* 載具平常收起來 */
     .inv-row { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
-    .inv-seg { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .inv-seg { flex: 1; display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 6px; }
     .inv-seg button { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
     .inv-seg button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
 
@@ -581,7 +581,7 @@
         <p class="faint" id="nonCashHint" style="display:none; margin:0 0 14px">確認客人已經付款完成再按「完成」。</p>
         <div class="inv-row">
           <span class="label" style="margin:0">發票</span>
-          <div class="inv-seg" id="invSeg"><button type="button" class="on" data-iv="paper">紙本</button><button type="button" data-iv="carrier">載具</button><button type="button" data-iv="ban">統編</button><button type="button" data-iv="npo">捐贈</button></div>
+          <div class="inv-seg" id="invSeg"><button type="button" class="on" data-iv="paper">紙本</button><button type="button" data-iv="carrier">載具</button><button type="button" data-iv="ban">統編</button><button type="button" data-iv="npo">捐贈</button><button type="button" data-iv="none" id="ivNone" style="display:none">不開</button></div>
         </div>
         <div class="field inv-box" id="ivCarrier" style="display:none">
           <div style="display:flex; gap:8px">
@@ -666,6 +666,10 @@
       pmods.forEach(r => (pmBy[r.product_id] = pmBy[r.product_id] || []).push(r));
       return null;
     }
+    // 電子發票設定（後台「電子發票 → 發票開立設定」，db/89）
+    let invCfg = { enabled: true, allow_skip: false, default_issue: true, print_title: '一坨咖啡' };
+    const loadInvCfg = async () => { const { data } = await sb.from('einvoice_settings').select('*').eq('id', 1).maybeSingle(); if (data) invCfg = data; };
+    await loadInvCfg();
     const modErr = await loadMenu();
     if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = `<p class="muted">${esc(modErr.message)}</p>`; return; }
     const priceOf = it => it.price == null ? null : Number(it.price);   // null＝時價
@@ -680,7 +684,7 @@
       if (!force && Date.now() - menuAt < 20000) return;
       if (document.querySelector('#optMask.show')) { menuDirty = true; return; }   // 選項視窗開著：關掉後再更新
       menuDirty = false;
-      if (await loadMenu()) return;
+      if (await loadMenu()) return; loadInvCfg();
       if (!cats.find(c => c.id === curCat)) curCat = cats[0] && cats[0].id;
       renderCats(); renderItems();
     }
@@ -1037,7 +1041,8 @@
       F('payWho').textContent = `${o.ticket_no} 號` + (o.table_label ? `・${o.table_label}` : '');
       const quick = [t, ...[100, 500, 1000].map(b => Math.ceil(t / b) * b)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
       F('bigcash').innerHTML = quick.map(v => `<button data-c="${v}">${v === t ? '剛好' : money(v)}</button>`).join('');
-      F('cashIn').value = ''; F('carrierIn').value = ''; F('carrierMsg').textContent = ''; F('lpKey').value = ''; lpState(); F('banIn').value = ''; F('npoIn').value = ''; F('banMsg').textContent = ''; F('npoMsg').textContent = ''; setInv('paper'); syncPay();
+      F('cashIn').value = ''; F('carrierIn').value = ''; F('carrierMsg').textContent = ''; F('lpKey').value = ''; lpState(); F('banIn').value = ''; F('npoIn').value = ''; F('banMsg').textContent = ''; F('npoMsg').textContent = ''; F('invSeg').closest('.inv-row').style.display = invCfg.enabled ? '' : 'none'; F('ivNone').style.display = invCfg.allow_skip ? '' : 'none';
+      setInv(invCfg.allow_skip && !invCfg.default_issue ? 'none' : 'paper'); syncPay();
       F('payForm').style.display = ''; F('payDone').style.display = 'none';
       show('payMask', true);
     }
@@ -1073,17 +1078,20 @@
       F('payForm').style.display = 'none'; F('payDone').style.display = '';
       refreshOpenCount(); if (curView === 'open') loadOpen(); if (curView === 'floor') loadFloor();
       if (!data.dup) printReceipt(data.id || payOrder.id);
-      issueInvoice(data.id || payOrder.id, true);
+      if (!invCfg.enabled) F('doneInv').textContent = '';
+      else if (inv === 'none') { F('doneInv').textContent = '這張不開發票'; if (!data.dup) fn('einvoice', { action: 'skip', order_id: data.id || payOrder.id }); }
+      else issueInvoice(data.id || payOrder.id, true);
     }
 
     // ── 電子發票（光貿，edge function einvoice、db/86）：結帳後開立；紙本才印證明聯，載具／捐贈不印 ──
     const fn = async (name, body) => { const { data, error } = await sb.functions.invoke(name, { body });
       if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {} return { error: msg }; } return { data }; };
     const invNo = n => n ? n.slice(0, 2) + '-' + n.slice(2) : '';
-    async function issueInvoice(orderId, onDoneScreen) {
+    async function issueInvoice(orderId, onDoneScreen, force) {
       if (onDoneScreen) F('doneInv').textContent = '開立發票中…';
-      const { data, error } = await fn('einvoice', { action: 'issue', order_id: orderId });
+      const { data, error } = await fn('einvoice', { action: 'issue', order_id: orderId, force: !!force });
       if (error) { if (onDoneScreen) F('doneInv').innerHTML = `<span style="color:var(--danger)">${esc(error)}</span><br><span class="faint">可以到「今日訂單」按「補開發票」</span>`; else toast(error, 'error'); return null; }
+      if (data.skipped) { if (onDoneScreen) F('doneInv').textContent = data.reason || '沒有開發票'; else toast(data.reason || '沒有開發票'); return null; }
       const how = data.carrier ? `存載具 ${data.carrier}` : data.npoban ? `捐贈 ${data.npoban}` : data.buyer_ban ? `統編 ${data.buyer_ban}` : '紙本';
       if (onDoneScreen) F('doneInv').textContent = `發票 ${invNo(data.invoice_number)}・${how}${data.is_test ? '（測試）' : ''}`;
       if (!data.dup && !data.carrier && !data.npoban) printInvoice(data);
@@ -1092,7 +1100,7 @@
     }
     async function printInvoice(inv, reprint) {
       const ps = printers.filter(p => p.receipt); if (!ps.length) return;
-      const xml = EPrint.invoiceXml({ store: '一坨咖啡', no: inv.invoice_number, at: inv.invoice_time, random: inv.random_number, total: inv.amount,
+      const xml = EPrint.invoiceXml({ store: invCfg.print_title || '一坨咖啡', no: inv.invoice_number, at: inv.invoice_time, random: inv.random_number, total: inv.amount,
         seller: inv.seller_ban, buyer: inv.buyer_ban, barcode: inv.barcode, qrLeft: inv.qrcode_left, qrRight: inv.qrcode_right }, { reprint });
       const r = await EPrint.send(ps[0].host, xml);
       if (!r.ok) return toast(`發票證明聯沒印出（${r.error}），到「今日訂單」可以補印`, 'error');
@@ -1140,7 +1148,7 @@
       if (inv === 'npo') { const v = F('npoIn').value; if (!/^\d{3,7}$/.test(v)) return bad('npoMsg', '愛心碼要 3–7 碼數字'); o.npoban = v; }
       return o;
     }
-    const invLabel = o => o.carrier ? `・載具 ${o.carrier}` : o.buyer_ban ? `・統編 ${o.buyer_ban}` : o.npoban ? `・捐贈 ${o.npoban}` : '';
+    const invLabel = o => o.carrier ? `・載具 ${o.carrier}` : o.buyer_ban ? `・統編 ${o.buyer_ban}` : o.npoban ? `・捐贈 ${o.npoban}` : inv === 'none' ? '・不開發票' : '';
 
     // ── 發票載具：手機條碼 / 開頭共 8 碼（0-9 A-Z . + -）──
     const CARRIER_RE = /^\/[0-9A-Z.+-]{7}$/;
@@ -1232,13 +1240,14 @@
     function invCell(o) {
       const v = dayInv[o.id];
       if (o.status !== 'paid') return v && v.status === 'void' ? `<div class="inv-tag">發票 ${invNo(v.invoice_number)} 已作廢</div>` : '';
+      if (!v && o.no_invoice) return `<div class="inv-tag">不開發票</div><button class="btn btn-ghost btn-sm" data-inv-issue="${o.id}">補開發票</button>`;
       if (!v || v.status === 'error') return `<button class="btn btn-ghost btn-sm" data-inv-issue="${o.id}">補開發票</button>`;
       return `<div class="inv-tag">${invNo(v.invoice_number)}${v.is_test ? '（測試）' : ''}</div>${!v.carrier && !v.npoban ? `<button class="btn btn-ghost btn-sm" data-inv-print="${o.id}">補印</button>` : ''}`;
     }
     F('oPick').addEventListener('change', loadOrders);
     F('oList').addEventListener('click', e => {
       const oc = e.target.closest('[data-oc]'); if (oc) return openCust(dayOrders.find(o => o.id === oc.dataset.oc));
-      const ii = e.target.closest('[data-inv-issue]'); if (ii) { ii.disabled = true; ii.textContent = '開立中…'; return issueInvoice(ii.dataset.invIssue, false).then(d => { if (d) toast(`已開發票 ${invNo(d.invoice_number)}`); loadOrders(); }); }
+      const ii = e.target.closest('[data-inv-issue]'); if (ii) { ii.disabled = true; ii.textContent = '開立中…'; return issueInvoice(ii.dataset.invIssue, false, true).then(d => { if (d) toast(`已開發票 ${invNo(d.invoice_number)}`); loadOrders(); }); }
       const ip = e.target.closest('[data-inv-print]'); if (ip) { const v = dayInv[ip.dataset.invPrint]; if (!printers.some(p => p.receipt)) return toast('還沒設定出單機（設定 → 出單機，勾「結帳明細」）', 'error'); return printInvoice(v, (v.printed_count || 0) > 0); }
       const rf = e.target.closest('[data-refund]');
       if (rf) return askReason(`LINE Pay 退款 ${rf.dataset.no} 號・${money(Number(rf.dataset.amt))}`, '全額退回客人的 LINE Pay，這張單會作廢。退款後不能取消。', async r => {
