@@ -73,6 +73,9 @@
     .bk { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; }
     .bk .t { font-size: 16px; color: #3b3029; }
     .bk .s { font-size: 13px; color: var(--ink-faint); grid-column: 1 / -1; }
+    .src-seg { display: inline-flex; gap: 2px; padding: 3px; background: #f1ede9; border-radius: 10px; }
+    .src-seg button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: #615C5A; font: 14px var(--f-sans); cursor: pointer; }
+    .src-seg button.on { background: #fff; color: #3b3029; font-weight: 500; box-shadow: 0 1px 2px rgba(92,72,48,.1); }
     .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #f6e7cf; color: #7a5418; align-self: center; }
     .pill.done { background: #f1ede9; color: #615C5A; }
     @media (max-width: 860px) { .ev { grid-template-columns: 1fr; } .ev-nav { position: static; grid-auto-flow: column; overflow-x: auto; } .ev-nav button { white-space: nowrap; } }
@@ -165,7 +168,10 @@
       <div id="books"><p class="faint">讀取中…</p></div>
     </section>
     <section class="ev-pane" id="pList" style="display:none">
-      <div class="top-row"><h2 class="card-h" style="margin:0">開立紀錄</h2><input class="input" id="lq" placeholder="搜尋發票號碼" style="width:220px" /></div>
+      <div class="top-row"><h2 class="card-h" style="margin:0">開立紀錄</h2>
+        <div class="src-seg" id="lsrc"><button class="on" data-src="pos">收銀 App</button><button data-src="ichef">iCHEF</button></div>
+        <span style="flex:1"></span><input class="input" id="lq" placeholder="搜尋發票號碼" style="width:220px" /></div>
+      <p class="faint" id="lnote" style="margin:-4px 0 10px; font-size:13px"></p>
       <div class="card" style="margin:0"><div id="list"></div></div>
     </section>
     </div>
@@ -359,14 +365,35 @@
     }
 
     // ── 開立紀錄 ──
-    let listRows = [];
+    let listRows = [], lsrc = 'pos', ichefRows = null;
+    F('lsrc').addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; lsrc = b.dataset.src; [...F('lsrc').children].forEach(x => x.classList.toggle('on', x === b)); loadList(); });
+    async function loadIchef() {   // iCHEF 開過的發票（從 iCHEF 後台匯入，db/93）；一次最多讀 1000 筆一頁
+      const all = []; for (let from = 0; from < 50000; from += 1000) { const { data, error } = await sb.from('ichef_invoices').select('*').order('issued_at', { ascending: false }).range(from, from + 999); if (error) { toast(error.message, 'error'); break; } all.push(...data); if (data.length < 1000) break; }
+      return all;
+    }
     async function loadList() {
+      if (lsrc === 'ichef') {
+        if (!ichefRows) { F('list').innerHTML = '<p class="faint">讀取中…</p>'; ichefRows = await loadIchef(); }
+        const last = ichefRows.reduce((a, r) => r.imported_at > a ? r.imported_at : a, '');
+        F('lnote').textContent = ichefRows.length ? `共 ${ichefRows.length.toLocaleString()} 張，從 iCHEF 後台匯入（${last ? new Date(last).toLocaleString('zh-TW', { hour12: false }) : ''}）。要更新請 Claude 重新同步。` : '還沒有匯入 iCHEF 的發票。';
+        return drawList();
+      }
+      F('lnote').textContent = '';
       const { data, error } = await sb.from('pos_invoices').select('*, pos_orders(ticket_no, business_date)').order('created_at', { ascending: false }).limit(300);
       if (error) { F('list').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
       listRows = data || []; drawList();
     }
     function drawList() {
       const q = F('lq').value.trim().toUpperCase().replace('-', '');
+      if (lsrc === 'ichef') {
+        const rows = (ichefRows || []).filter(r => !q || r.invoice_number.includes(q)).slice(0, 500);
+        F('list').innerHTML = rows.length ? `<table class="tk"><tr><th>時間</th><th>發票號碼</th><th>金額</th><th>方式</th><th>狀態</th></tr>${rows.map(r => {
+            const how = r.buyer_ban && r.buyer_ban !== '00000000' ? `統編 ${esc(r.buyer_ban)}` : r.carrier && r.carrier !== '--' ? '載具' : '紙本';
+            return `<tr class="${r.cancelled ? 'hit' : ''}"><td>${new Date(r.issued_at).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</td>
+              <td>${esc(r.invoice_number.slice(0, 2) + '-' + r.invoice_number.slice(2))}</td><td>$${r.amount.toLocaleString()}</td><td>${how}</td><td>${r.cancelled ? '已作廢' : '已開立'}</td></tr>`; }).join('')}</table>${(ichefRows || []).length > 500 && !q ? '<p class="faint" style="margin:8px 0 0">只顯示最近 500 張，用號碼搜尋可以找更早的。</p>' : ''}`
+          : '<p class="faint">沒有符合的發票。</p>';
+        return;
+      }
       const rows = listRows.filter(r => !q || (r.invoice_number || '').includes(q));
       const ST = { issued: '已開立', void: '已作廢', error: '開立失敗' };
       F('list').innerHTML = rows.length ? `<table class="tk"><tr><th>時間</th><th>發票號碼</th><th>單號</th><th>金額</th><th>方式</th><th>狀態</th></tr>${rows.map(r => {
