@@ -649,6 +649,21 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMenu(true); });
     setInterval(() => refreshMenu(false), 120000);
     setInterval(() => { if (menuDirty) refreshMenu(true); }, 3000);
+    // 程式有新版（合併 PR、Vercel 部署完）就自動重新載入：每分鐘比對網頁版本，等沒人在操作時才重整
+    let verTag = null, verPending = false;
+    const idle = () => !cart.length && !document.querySelector('.modal-mask.show') && !F('vPos').classList.contains('as-sheet') && curView !== 'settings';
+    async function checkVersion() {
+      try {
+        const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+        const tag = r.headers.get('etag'); if (!tag) return;
+        if (verTag === null) { verTag = tag; return; }
+        if (tag !== verTag) verPending = true;
+      } catch (_) { return; }
+      if (verPending && idle()) { toast('收銀有新版本，自動更新中…'); setTimeout(() => location.reload(), 800); }
+    }
+    checkVersion(); setInterval(checkVersion, 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
+    setInterval(() => { if (verPending && idle()) location.reload(); }, 5000);
     // 後台一改菜單（分類、品項、價格、註記）就即時更新（Supabase Realtime，db/81）
     let rtT = null;
     const onMenuChange = () => { clearTimeout(rtT); rtT = setTimeout(() => refreshMenu(true), 400); };
