@@ -20,7 +20,6 @@
   }
 
   /* 後台導覽（2026-12-05）：主分類 → 功能。type: pane＝本頁分頁、sub＝人事子分頁、fsub＝財務子分頁、link＝另開頁面 */
-  const ARROW = '<svg class="nav-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5"/></svg>';
   const NAV = {
     people: [['sub', 'hr', '員工資料'], ['sub', 'payroll', '薪資'], ['sub', 'attend', '出勤'], ['sub', 'shifts', '班表'], ['sub', 'reviews', '打卡審核'], ['sub', 'announce', '公告']],
     finance: [['fsub', 'ledger', '帳本'], ['fsub', 'handover', '大交班'], ['fsub', 'reports', '財務報表'], ['pane', 'pnl', '損益預測'], ['fsub', 'finset', '財務設定'], ['link', 'sales.html', '營業報表', 'pos']],
@@ -41,8 +40,40 @@
     const inPage = items.filter(it => it[0] !== 'link'), links = items.filter(it => it[0] === 'link');
     const isOn = it => g === st.group && ((it[0] === 'pane' && st.pane === it[1]) || (it[0] === 'sub' && st.pane === 'people' && st.sub === it[1]) || (it[0] === 'fsub' && st.pane === 'finance' && st.sub === it[1]));
     F('navItems').innerHTML = inPage.map(it => `<button class="ni ${isOn(it) ? 'on' : ''}" data-k="${it[0]}" data-v="${it[1]}"${isOn(it) ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`).join('')
-      + (links.length ? `<span class="ni-gap"></span>` + links.map(it => `<a class="ni ni-link" href="${it[1]}">${it[2]}${ARROW}</a>`).join('') : '');
+      ;
+    // 另開頁面的功能：一個就直接顯示成按鈕；兩個以上收進「XX 工具」選單（附一句說明）
+    const T = TOOL_INFO, tools = F('navTools');
+    if (!links.length) tools.innerHTML = '';
+    else if (links.length === 1) { const it = links[0]; tools.innerHTML = `<a class="nt-btn" href="${it[1]}">${(T[it[1]] || {}).ic || ''}${it[2]}</a>`; }
+    else tools.innerHTML = `<button class="nt-btn" id="ntBtn" aria-haspopup="true" aria-expanded="false" aria-controls="ntMenu">${IC_TOOLS}${GROUP_NAME[g]}工具<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+      <div class="nt-menu" id="ntMenu" role="menu">${links.map(it => `<a role="menuitem" href="${it[1]}">${(T[it[1]] || {}).ic || ''}<b>${it[2]}</b><small>${(T[it[1]] || {}).d || ''}</small></a>`).join('')}</div>`;
   }
+  const GROUP_NAME = { people: '人事', finance: '財務', stock: '庫存', store: '店務' };
+  const SV = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const IC_TOOLS = SV('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>');
+  const TOOL_INFO = {
+    'recipes.html': { d: '店內菜單的品項與配方', ic: SV('<path d="M6 4.5h10a2 2 0 0 1 2 2V19.5H8a2 2 0 0 1-2-2z"/><path d="M9.5 9h5M9.5 12.5h5"/>') },
+    'pos-admin.html': { d: '商品・註記・配方・出單機', ic: SV('<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 19.5h8M12 16v3.5"/>') },
+    'tables.html': { d: '座位區與桌位平面圖', ic: SV('<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>') },
+    'customers.html': { d: '熟客常點什麼、什麼時候來', ic: SV('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/>') },
+    'einvoice.html': { d: '開立設定・字軌對照・開立紀錄', ic: SV('<path d="M6.5 3.5h11v17l-2-1.3-1.8 1.3-1.7-1.3-1.7 1.3-1.8-1.3-2 1.3z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/>') },
+    'sales.html': { d: '每日營收與品項銷量', ic: SV('<path d="M5 19.5V11M10 19.5V6M15 19.5v-6M20 19.5V9"/>') },
+    'stock.html': { d: '庫存數量與盤點', ic: SV('<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8M12 12v8"/>') },
+  };
+  // 工具選單：點按鈕開關、點外面或按 Esc 關
+  const ntClose = () => { const m = F('ntMenu'), b = F('ntBtn'); if (m) m.classList.remove('open'); if (b) b.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#ntBtn');
+    if (b) { const open = !F('ntMenu').classList.contains('open'); F('ntMenu').classList.toggle('open', open); b.setAttribute('aria-expanded', open); if (open) F('ntMenu').querySelector('a').focus(); return; }
+    if (!e.target.closest('#ntMenu')) ntClose();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && F('ntMenu') && F('ntMenu').classList.contains('open')) { ntClose(); F('ntBtn').focus(); }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.closest && e.target.closest('#ntMenu')) {
+      e.preventDefault(); const as = [...F('ntMenu').querySelectorAll('a')], i = as.indexOf(document.activeElement);
+      as[(i + (e.key === 'ArrowDown' ? 1 : as.length - 1)) % as.length].focus();
+    }
+  });
   document.querySelectorAll('.ng').forEach(b => b.addEventListener('click', () => {
     const g = b.dataset.g, st = navState();
     if (g === st.group) { navGroup = null; return renderNav(); }
