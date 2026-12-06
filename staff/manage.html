@@ -62,6 +62,10 @@
       .sn-i:hover { background: #f8f5f1; color: #3b3029; }
       .sn-i.on { background: #f1e7dc; color: #3b3029; font-weight: 500; }
       .sn-i .ni-badge { margin-left: auto; }
+      .sn-i.par { color: #3b3029; font-weight: 500; }
+      .sn-sub { min-height: 36px; padding-left: 60px; font-size: 13px; position: relative; }
+      .sn-sub::before { content: ''; position: absolute; left: 50px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #c9bfb3; }
+      .sn-sub.on::before { background: #8b6f47; }
       .sn-g:focus-visible, .sn-i:focus-visible, .sn-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       .sn-foot { display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; margin-top: 8px; border-top: 1px solid var(--line-soft); }
       .sn-me { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; color: #3b3029; text-decoration: none; font-size: 14px; font-weight: 500; }
