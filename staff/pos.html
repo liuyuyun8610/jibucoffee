@@ -38,7 +38,8 @@
     @keyframes sheetFade { from { opacity: 0; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .pos.as-sheet, .sheet-mask.show { animation: none; } }
     .fl-wrap { display: grid; grid-template-columns: 1fr 280px; gap: 18px; padding: 20px 24px; align-items: start; }
-    .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 12px; }
+    .fl-side { padding-top: 56px; }   /* 外帶按鈕上緣對齊桌位圖 */
     .fl-main .floor { background: #f7f3ed; border-radius: 16px; }
     .fl-loose { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; width: 100%; min-height: 56px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #615C5A; font-family: var(--f-sans); text-align: left; cursor: pointer; }
     .fl-loose .no { font-size: 22px; font-weight: 700; color: #3b3029; font-variant-numeric: tabular-nums; }
@@ -249,7 +250,7 @@
           <p class="faint" style="margin:8px 0 0">點空桌（＋）幫那桌點餐；深色＝還沒結帳，點一下看單、加點或結帳。</p>
         </div>
         <div class="fl-side">
-          <button class="pay-btn" id="flTakeout">外帶／不指定桌 點餐</button>
+          <button class="pay-btn" id="flTakeout" style="margin:0">外帶</button>
           <h3 class="label" style="margin:18px 0 8px">不在桌上的未結帳</h3>
           <div id="flLoose"></div>
         </div>
@@ -340,7 +341,7 @@
   <div class="pane" id="vSettings" style="display:none">
     <div class="set-tabs" id="setTabs">
       <button class="on" data-s="tables.html">座位區與桌位</button>
-      <button data-s="pos-admin.html">商品・加價選項・出單機</button>
+      <button data-s="pos-admin.html">商品・註記・出單機</button>
       <button data-s="customers.html">客人資料</button>
     </div>
     <iframe class="set-frame" id="setFrame" title="設定"></iframe>
@@ -522,15 +523,21 @@
     const show = (id, on) => F(id).classList.toggle('show', on);
 
     // ── 資料 ──
-    const [{ data: cats }, { data: items }, { data: mods, error: modErr }] = await Promise.all([
+    const [{ data: cats }, { data: items }, { data: mods, error: modErr }, { data: pmods }] = await Promise.all([
       sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
-      sb.from('pos_products').select('id,category_id,name,price').eq('is_active', true).order('sort_order'),
+      sb.from('pos_products').select('id,category_id,name,price,mods_custom').eq('is_active', true).order('sort_order'),
       sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
+      sb.from('pos_product_modifiers').select('product_id,modifier_id,sort_order').order('sort_order'),
     ]);
     if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = `<p class="muted">${esc(modErr.message)}</p>`; return; }
     const priceOf = it => it.price == null ? null : Number(it.price);   // null＝時價
     const catKey = Object.fromEntries(cats.map(c => [c.id, c.key]));
-    const modsFor = it => (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
+    // 品項的註記：後台「註記設定」有幫這個品項選過就照選的（含順序），沒選過沿用舊的適用分類（db/72）
+    const modById = Object.fromEntries((mods || []).map(m => [m.id, m])), pmBy = {};
+    (pmods || []).forEach(r => (pmBy[r.product_id] = pmBy[r.product_id] || []).push(r));
+    const modsFor = it => it.mods_custom ? (pmBy[it.id] || []).map(r => modById[r.modifier_id]).filter(Boolean)
+      : (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
+    const signed = n => n > 0 ? ' +' + n : n < 0 ? ' −' + Math.abs(n) : '';
     let curCat = cats[0] && cats[0].id;
 
     // ── 左：分類與品項 ──
@@ -553,7 +560,7 @@
       F('cart').innerHTML = cart.length ? cart.map((l, k) => `
         <div class="line">
           <span class="nm" data-edit="${k}">${esc(l.name)}</span><span class="amt">${money(lineUnit(l) * l.qty)}</span>
-          ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + (m.price ? ' +' + m.price : '')), l.note].filter(Boolean).join('・'))}</span>` : ''}
+          ${l.mods.length || l.note ? `<span class="mods">${esc([...l.mods.map(m => m.name + signed(m.price)), l.note].filter(Boolean).join('・'))}</span>` : ''}
           <div class="qty"><button class="qbtn" data-dec="${k}" aria-label="減少">−</button><span class="n">${l.qty}</span><button class="qbtn" data-inc="${k}" aria-label="增加">+</button>
             <button class="edit" data-edit="${k}">修改</button></div>
         </div>`).join('') : `<div class="cart-empty">${addTo ? '點右邊的品項加點' : '點右邊的品項開始點餐'}</div>`;
@@ -586,13 +593,15 @@
     let optItem = null, optEdit = null, optSel = new Set();
     function openOpt(it, editIdx) {
       const ms = modsFor(it), p = priceOf(it), old = editIdx != null ? cart[editIdx] : null;
-      if (!ms.length && p != null && !old) { addLine(it, [], '', p); return; }
-      optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : []);
+      // 溫度只有一種（例：只有冰）就直接帶入；除此之外沒有別的註記，點了就直接加
+      const temps = ms.filter(m => m.group_key === 'temp'), auto = temps.length === 1 ? temps : [];
+      if (p != null && !old && ms.length === auto.length) { addLine(it, auto.map(m => ({ id: m.id, name: m.name, price: m.price })), '', p); return; }
+      optItem = it; optEdit = editIdx ?? null; optSel = new Set(old ? old.mods.map(m => m.id) : auto.map(m => m.id));
       F('optTitle').textContent = it.name + (p != null ? '　' + money(p) : '');
       const groups = {}; ms.forEach(m => (groups[m.group_key] = groups[m.group_key] || []).push(m));
-      const GN = { temp: '溫度', milk: '奶', extra: '加點' };
+      const GN = { temp: '溫度', milk: '奶', extra: '加點', sugar: '甜度', ice: '冰量', note: '其他' };
       F('optBody').innerHTML = (p == null ? `<div class="field"><label class="label">價格（時價）</label><input class="input" id="optPrice" type="number" inputmode="numeric" min="1" value="${old ? old.price : ''}" /></div>` : '')
-        + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${m.price ? ' +' + m.price : ''}</span>`).join('')}</div>`).join('');
+        + Object.entries(groups).map(([g, list]) => `<div class="opt-group"><span class="label">${GN[g] || g}</span>${list.map(m => `<span class="mtag ${optSel.has(m.id) ? 'on' : ''}" data-m="${m.id}" data-g="${g}">${esc(m.name)}${signed(m.price)}</span>`).join('')}</div>`).join('');
       F('optNote').value = old ? old.note : '';
       F('optOk').textContent = old ? '更新' : '加入';
       show('optMask', true);
