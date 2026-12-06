@@ -564,23 +564,40 @@
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
     const show = (id, on) => F(id).classList.toggle('show', on);
 
-    // ── 資料 ──
-    const [{ data: cats }, { data: items }, { data: mods, error: modErr }, { data: pmods }] = await Promise.all([
-      sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
-      sb.from('pos_products').select('id,category_id,name,price,mods_custom').eq('is_active', true).order('sort_order'),
-      sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
-      sb.from('pos_product_modifiers').select('product_id,modifier_id,sort_order').order('sort_order'),
-    ]);
+    // ── 資料 ──（菜單、註記在後台改了會自動重新載入：回到 App、離開設定、每 2 分鐘）
+    let cats = [], items = [], mods = [], pmods = [], catKey = {}, modById = {}, pmBy = {}, menuAt = 0;
+    async function loadMenu() {
+      const [c, it, m, pm] = await Promise.all([
+        sb.from('pos_categories').select('id,key,name').eq('is_active', true).order('sort_order'),
+        sb.from('pos_products').select('id,category_id,name,price,mods_custom').eq('is_active', true).order('sort_order'),
+        sb.from('pos_modifiers').select('*').eq('is_active', true).order('sort_order'),
+        sb.from('pos_product_modifiers').select('product_id,modifier_id,sort_order').order('sort_order'),
+      ]);
+      const err = c.error || it.error || m.error || pm.error; if (err) return err;
+      cats = c.data; items = it.data; mods = m.data; pmods = pm.data; menuAt = Date.now();
+      catKey = Object.fromEntries(cats.map(x => [x.id, x.key]));
+      modById = Object.fromEntries(mods.map(x => [x.id, x])); pmBy = {};
+      pmods.forEach(r => (pmBy[r.product_id] = pmBy[r.product_id] || []).push(r));
+      return null;
+    }
+    const modErr = await loadMenu();
     if (modErr) { F('app').style.opacity = 1; F('items').innerHTML = `<p class="muted">${esc(modErr.message)}</p>`; return; }
     const priceOf = it => it.price == null ? null : Number(it.price);   // null＝時價
-    const catKey = Object.fromEntries(cats.map(c => [c.id, c.key]));
     // 品項的註記：後台「註記設定」有幫這個品項選過就照選的（含順序），沒選過沿用舊的適用分類（db/72）
-    const modById = Object.fromEntries((mods || []).map(m => [m.id, m])), pmBy = {};
-    (pmods || []).forEach(r => (pmBy[r.product_id] = pmBy[r.product_id] || []).push(r));
     const modsFor = it => it.mods_custom ? (pmBy[it.id] || []).map(r => modById[r.modifier_id]).filter(Boolean)
       : (mods || []).filter(m => !m.applies_to || m.applies_to.includes(catKey[it.category_id]));
     const signed = n => n > 0 ? ' +' + n : n < 0 ? ' −' + Math.abs(n) : '';
     let curCat = cats[0] && cats[0].id;
+    // 重新載入菜單（點餐中、選項視窗開著時不動，避免畫面跳）
+    async function refreshMenu(force) {
+      if (!force && Date.now() - menuAt < 20000) return;
+      if (document.querySelector('#optMask.show')) return;
+      if (await loadMenu()) return;
+      if (!cats.find(c => c.id === curCat)) curCat = cats[0] && cats[0].id;
+      renderCats(); renderItems();
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMenu(true); });
+    setInterval(() => refreshMenu(false), 120000);
 
     // ── 左：分類與品項 ──
     function renderCats() { F('catTabs').innerHTML = cats.map(c => `<button class="tab ${c.id === curCat ? 'active' : ''}" data-c="${c.id}">${esc(c.name)}</button>`).join(''); }
@@ -1225,6 +1242,7 @@
     // ── 切換畫面 ──
     let curView = 'floor';
     function switchView(v) {
+      if (curView === 'settings' && v !== 'settings') refreshMenu(true);   // 剛在設定改過菜單或註記
       curView = v; if (sheetOpen()) closeSheet();
       F('vFloor').style.display = v === 'floor' ? '' : 'none';
       if (v === 'floor') loadFloor();
