@@ -23,6 +23,21 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .det-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+    .det-tools .sub-btn { margin: 0; }
+    .sp-row { display: grid; grid-template-columns: 1fr auto 150px; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .sp-row .nm { font-size: 16px; color: #3b3029; }
+    .sp-row .md { grid-column: 1 / 2; font-size: 12px; color: var(--ink-faint); margin-top: -2px; }
+    .sp-row .pr { font-variant-numeric: tabular-nums; color: #615C5A; }
+    .sp-row.on { background: linear-gradient(90deg, rgba(199,192,187,.22), transparent); }
+    .sp-step { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; font: 700 17px var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; }
+    .sp-step button { height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #615C5A; font-size: 20px; cursor: pointer; }
+    .sp-step button:disabled { opacity: .35; cursor: default; }
+    .sp-step small { display: block; font: 400 11px var(--f-sans); color: var(--ink-faint); }
+    .split-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .split-sum > div { background: #f6f1ea; border-radius: 12px; padding: 10px 14px; }
+    .split-sum .k { display: block; font-size: 12px; color: var(--ink-faint); }
+    .split-sum b { font: 700 22px var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; }
     .det-empty { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: #f6f1ea; color: #615C5A; font-size: 14px; }
     .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
     .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
@@ -397,6 +412,32 @@
     </div>
   </div>
 
+  <!-- 拆單：選要分開結帳的品項（可拆部分數量）→ 同桌新單 -->
+  <div class="modal-mask" id="splitMask">
+    <div class="modal" style="max-width:560px">
+      <h3 class="modal-h" id="splitTitle" style="margin-bottom:4px"></h3>
+      <p class="faint" style="margin:0 0 12px">選要分開結帳的品項，會變成同一桌的另一張單（新的取餐號）。</p>
+      <div id="splitLines"></div>
+      <div class="split-sum"><div><span class="k">留在原單</span><b id="splitKeep"></b></div><div><span class="k">新單</span><b id="splitNew"></b></div></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button class="btn btn-ghost" id="splitCancel">取消</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-ghost" id="splitGo">拆成新單</button>
+        <button class="btn btn-primary" id="splitPay">拆出並結帳</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 併單：選另一張未結帳的單併進來 -->
+  <div class="modal-mask" id="mergeMask">
+    <div class="modal" style="max-width:460px">
+      <h3 class="modal-h" id="mergeTitle" style="margin-bottom:4px"></h3>
+      <p class="faint" style="margin:0 0 12px">點一張單，它的品項會搬進來，那張單標成「已併入」。</p>
+      <div id="mergeList"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:10px"><button class="btn btn-ghost" id="mergeCancel">取消</button></div>
+    </div>
+  </div>
+
   <!-- 一桌有多張未結帳單時選一張 -->
   <div class="modal-mask" id="flPickMask">
     <div class="modal" style="max-width:420px">
@@ -427,6 +468,7 @@
       <button class="sub-btn" id="detCust" style="margin:10px 0 4px"></button>
       <div id="detLines"></div>
       <div class="sum" style="margin-top:14px"><span class="k">應收</span><span class="v" id="detTotal"></span></div>
+      <div class="det-tools"><button class="sub-btn" id="detSplit">拆單・分開結帳</button><button class="sub-btn" id="detMerge">併單</button></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap">
         <button class="btn btn-danger" id="detVoid">整筆作廢</button>
         <span style="flex:1"></span>
@@ -751,6 +793,72 @@
       show('detMask', false); toast('已作廢'); if (curView === 'floor') { fromFloor = false; loadFloor(); } else loadOpen();
     });
 
+    // ── 拆單・分開結帳／併單（db/74）──
+    let spOrder = null, spSel = {}, spId = null;
+    const spItems = () => spOrder.pos_order_items.filter(i => !i.voided);
+    F('detSplit').onclick = () => {
+      spOrder = det; spSel = {}; spId = uuid();
+      if (spItems().reduce((a, i) => a + i.qty, 0) < 2) return toast('只有一份，不用拆', 'error');
+      F('splitTitle').textContent = `拆單：${det.ticket_no} 號` + (det.table_label ? `・${det.table_label}` : '');
+      show('detMask', false); drawSplit(); show('splitMask', true);
+    };
+    function drawSplit() {
+      const its = spItems(), unit = i => i.unit_price + i.mods_price;
+      F('splitLines').innerHTML = its.map(i => { const n = spSel[i.id] || 0; return `<div class="sp-row ${n ? 'on' : ''}" data-sp="${i.id}">
+          <span class="nm">${esc(i.name)}</span><span class="pr">${money(unit(i))}</span>
+          <div class="sp-step"><button data-d="-1" ${n ? '' : 'disabled'} aria-label="少拆一份">−</button><div>${n}<small>／${i.qty}</small></div><button data-d="1" ${n < i.qty ? '' : 'disabled'} aria-label="多拆一份">+</button></div>
+          ${i.mods.length || i.note ? `<span class="md">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}</div>`; }).join('');
+      const moved = its.reduce((a, i) => a + unit(i) * (spSel[i.id] || 0), 0), all = its.reduce((a, i) => a + unit(i) * i.qty, 0);
+      const left = its.reduce((a, i) => a + i.qty - (spSel[i.id] || 0), 0);
+      F('splitKeep').textContent = money(all - moved); F('splitNew').textContent = money(moved);
+      F('splitGo').disabled = F('splitPay').disabled = !moved || !left;
+      if (!left) F('splitKeep').innerHTML = '<span style="font-size:14px; font-weight:500; color:var(--danger)">至少要留一項</span>';
+    }
+    F('splitLines').addEventListener('click', e => {
+      const row = e.target.closest('[data-sp]'); if (!row) return;
+      const i = spItems().find(x => x.id === Number(row.dataset.sp)), b = e.target.closest('[data-d]');
+      const n = spSel[i.id] || 0;
+      spSel[i.id] = b ? Math.max(0, Math.min(i.qty, n + Number(b.dataset.d))) : (n ? 0 : i.qty);   // 點整列＝全拆／取消
+      drawSplit();
+    });
+    F('splitCancel').onclick = () => { show('splitMask', false); openDetail(spOrder); };
+    async function doSplit(thenPay) {
+      const items = Object.entries(spSel).filter(([, n]) => n > 0).map(([id, qty]) => ({ id: Number(id), qty }));
+      F('splitGo').disabled = F('splitPay').disabled = true;
+      const { data, error } = await sb.rpc('pos_split_order', { p_client: spId, p_order: spOrder.id, p_items: items });
+      F('splitGo').disabled = F('splitPay').disabled = false;
+      if (error) return toast('沒有拆成：' + error.message, 'error');
+      show('splitMask', false); toast(`已拆出 ${data.ticket_no} 號（${money(data.total)}）`);
+      if (curView === 'floor') loadFloor(); else if (curView === 'open') loadOpen(); refreshOpenCount();
+      if (thenPay) { fromFloor = curView === 'floor'; openPay({ id: data.id, ticket_no: data.ticket_no, total: data.total, table_label: data.table_label, dine: data.dine }); }
+    }
+    F('splitGo').onclick = () => doSplit(false);
+    F('splitPay').onclick = () => doSplit(true);
+
+    let mgTarget = null;
+    F('detMerge').onclick = async () => {
+      mgTarget = det;
+      const { data, error } = await sb.from('pos_orders').select('*, pos_order_items(*)').eq('status', 'open').neq('id', det.id).order('created_at');
+      if (error) return toast(error.message, 'error');
+      if (!data.length) return toast('沒有其他未結帳的單可以併', 'error');
+      const same = o => (o.table_id && o.table_id === det.table_id) ? 0 : 1;
+      data.sort((a, b) => same(a) - same(b));
+      F('mergeTitle').textContent = `把哪一張併進 ${det.ticket_no} 號？`;
+      F('mergeList').innerHTML = data.map(o => `<button class="fl-loose" data-mg="${o.id}" data-no="${o.ticket_no}"><span class="no">${o.ticket_no}</span><span>${esc(o.table_label || o.dine)}${same(o) ? '' : '・同桌'}</span><span class="amt">${money(o.total)}</span>
+        <small>${o.pos_order_items.filter(i => !i.voided).map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '')).join('、') || '沒有品項'}</small></button>`).join('');
+      show('detMask', false); show('mergeMask', true);
+    };
+    F('mergeList').addEventListener('click', async e => {
+      const b = e.target.closest('[data-mg]'); if (!b) return;
+      if (!confirm(`把 ${b.dataset.no} 號併進 ${mgTarget.ticket_no} 號？`)) return;
+      const { data, error } = await sb.rpc('pos_merge_orders', { p_target: mgTarget.id, p_source: b.dataset.mg });
+      if (error) return toast('沒有併成：' + error.message, 'error');
+      show('mergeMask', false); toast(`${data.from} 號已併入 ${data.ticket_no} 號，共 ${money(data.total)}`);
+      await loadOpen(); if (curView === 'floor') loadFloor();
+      const o = openOrders.find(x => x.id === mgTarget.id); if (o) openDetail(o);
+    });
+    F('mergeCancel').onclick = () => { show('mergeMask', false); openDetail(mgTarget); };
+
     // ── 記到客人（點餐客人資料，db/68）──
     let custRows = [], custFor = null;   // custFor：'cart' 或某張單
     async function openCust(target) {
@@ -923,10 +1031,10 @@
       const sum = k => ok.filter(o => !k || o.pay_method === k).reduce((s, o) => s + o.total, 0);
       F('oStats').innerHTML = [['已結帳營收', money(sum())], ['筆數', ok.length], ['客單', ok.length ? money(Math.round(sum() / ok.length)) : '—'],
         ['現金', money(sum('cash'))], ['LINE Pay', money(sum('linepay'))], ['轉帳', money(sum('transfer'))],
-        ['未結帳', open.length ? `${open.length} 張` : '0'], ['作廢', os.filter(o => o.status === 'void').length]]
+        ['未結帳', open.length ? `${open.length} 張` : '0'], ['作廢', os.filter(o => o.status === 'void' && !o.merged_into).length]]
         .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
       const ST = { open: '未結帳', void: '已作廢' };
-      F('oList').innerHTML = os.length ? os.map(o => {
+      F('oList').innerHTML = os.length ? os.filter(o => !o.merged_into).map(o => {
         const its = o.pos_order_items.filter(i => !i.voided);
         return `<div class="o-row ${o.status === 'void' ? 'void' : ''}">
           <span class="no">${o.ticket_no}</span>
