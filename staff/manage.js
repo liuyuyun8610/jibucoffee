@@ -37,12 +37,17 @@
     return { pane, sub, group: pane === 'page' ? groupOfPage(curPage) : (GROUP_OF[pane] || 'people') };
   }
   // 打開內嵌頁面：在第二層分頁下方直接顯示（iframe），高度跟著內容走
-  function openPage(url) {
+  // 有子頁的功能頁（電子發票）：在左側選單多一層，直接切到子頁
+  const SUBPAGES = { 'einvoice.html': [['setup', '發票開立設定'], ['match', '字軌對照'], ['books', '字軌管理'], ['list', '開立紀錄']] };
+  let curSub = null;
+  function openPage(url, sub) {
     curPage = url;
+    if (SUBPAGES[url]) curSub = sub || curSub || SUBPAGES[url][1][0]; else curSub = null;
     document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== 'page'));
     const fr = F('pageFrame'), want = url + '?embed=1';
-    if (!fr.src.endsWith(want)) { fr.style.height = '70vh'; fr.src = want; }
-    const h = '#page:' + url.replace('.html', '');
+    if (!fr.src.split('#')[0].endsWith(want)) { fr.style.height = '70vh'; fr.src = want + (curSub ? '#' + curSub : ''); }
+    else if (curSub) { try { fr.contentWindow.location.hash = curSub; } catch (_) {} }
+    const h = '#page:' + url.replace('.html', '') + (curSub ? ':' + curSub : '');
     if (location.hash !== h) history.replaceState(null, '', h);
     navGroup = null; renderNav();
   }
@@ -51,7 +56,8 @@
     if (!doc) return;
     // 內嵌時讓功能頁吃滿內容寬度、和上面的標題對齊（只在後台內嵌時，收銀 App 的設定內嵌不受影響）
     if (!doc.getElementById('fullEmbed')) { const st = doc.createElement('style'); st.id = 'fullEmbed';
-      st.textContent = '@media (min-width:1024px){.wrap{max-width:none!important;padding-left:0!important;padding-right:0!important;padding-top:0!important}}'; doc.head.appendChild(st); }
+      st.textContent = '@media (min-width:1024px){.wrap{max-width:none!important;padding-left:0!important;padding-right:0!important;padding-top:0!important}.ev{grid-template-columns:1fr!important}.ev-nav{display:none!important}}';   // 電子發票的子選單已經在左側選單，內嵌時藏起來
+      doc.head.appendChild(st); }
     const fit = () => { fr.style.height = Math.max(doc.documentElement.scrollHeight, window.innerHeight * .7) + 'px'; };
     fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(doc.body);
   });
@@ -77,18 +83,21 @@
     if (st.group !== snLast) { snOpen.clear(); snOpen.add(st.group); snLast = st.group; }   // 換到新分類時只展開那一類（之後可以自己展開別的）
     const isOnIn = (g, it) => g === st.group && ((it[0] === 'pane' && st.pane === it[1]) || (it[0] === 'sub' && st.pane === 'people' && st.sub === it[1]) || (it[0] === 'fsub' && st.pane === 'finance' && st.sub === it[1]) || (it[0] === 'link' && st.pane === 'page' && curPage === it[1]));
     const gName = (GROUPS.find(x => x[0] === st.group) || [])[1] || '', cur = NAV[st.group].find(it => isOnIn(st.group, it));
-    if (F('deskTitle')) F('deskTitle').innerHTML = `<span>${gName}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><b>${cur ? cur[2] : ''}</b>`;
+    const subName = cur && SUBPAGES[cur[1]] && (SUBPAGES[cur[1]].find(x => x[0] === curSub) || [])[1], CH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
+    if (F('deskTitle')) F('deskTitle').innerHTML = `<span>${gName}</span>${CH}` + (subName ? `<span>${cur[2]}</span>${CH}<b>${subName}</b>` : `<b>${cur ? cur[2] : ''}</b>`);
     F('snGroups').innerHTML = GROUPS.map(([g, name, ic]) => {
       const open = snOpen.has(g), items = NAV[g].filter(it => it[3] !== 'pos' || canPos);
       return `<button class="sn-g ${g === st.group ? 'cur' : ''}" data-g="${g}" aria-expanded="${open}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
-        <div class="sn-items ${open ? 'open' : ''}">${items.map(it => { const on = isOnIn(g, it); return `<button class="sn-i ni ${on ? 'on' : ''}" data-k="${it[0]}" data-v="${it[1]}"${on ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`; }).join('')}</div>`;
+        <div class="sn-items ${open ? 'open' : ''}">${items.map(it => { const on = isOnIn(g, it), subs = SUBPAGES[it[1]];
+          return `<button class="sn-i ni ${on && !subs ? 'on' : ''} ${on && subs ? 'par' : ''}" data-k="${it[0]}" data-v="${it[1]}"${on && !subs ? ' aria-current="page"' : ''}>${it[2]}${it[1] === 'reviews' && revCount ? `<span class="ni-badge">${revCount}</span>` : ''}</button>`
+            + (subs && on ? subs.map(([k, n]) => `<button class="sn-i sn-sub ${curSub === k ? 'on' : ''}" data-k="link" data-v="${it[1]}" data-sub="${k}"${curSub === k ? ' aria-current="page"' : ''}>${n}</button>`).join('') : ''); }).join('')}</div>`;
     }).join('');
   }
   F('snGroups') && F('snGroups').addEventListener('click', e => {
     const gb = e.target.closest('.sn-g');
     if (gb) { const g = gb.dataset.g; snOpen.has(g) ? snOpen.delete(g) : snOpen.add(g); return renderNav(); }
     const b = e.target.closest('.sn-i'); if (!b) return;
-    if (b.dataset.k === 'link') return openPage(b.dataset.v);
+    if (b.dataset.k === 'link') return openPage(b.dataset.v, b.dataset.sub);
     if (b.dataset.k === 'sub') activateTab('people', b.dataset.v);
     else if (b.dataset.k === 'fsub') activateTab('finance', b.dataset.v);
     else activateTab(b.dataset.v);
@@ -172,7 +181,7 @@
     refreshReviewBadge();
     // 還原重整前所在的分頁（網址 hash）
     const hp = START_HASH.split(':');
-    if (hp[0] === 'page' && hp[1]) openPage(hp[1] + '.html'); else activateTab(hp[0] || 'people', hp[1]);
+    if (hp[0] === 'page' && hp[1]) openPage(hp[1] + '.html', hp[2]); else activateTab(hp[0] || 'people', hp[1]);
   })();
 
   async function loadStaff() {

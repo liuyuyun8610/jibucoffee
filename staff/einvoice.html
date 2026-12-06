@@ -379,7 +379,11 @@
     }
     F('lq').addEventListener('input', drawList);
 
+    // 後台左側選單直接切子頁（#setup／#match／#books／#list）：內嵌時由外層改 hash
+    const goSub = () => { const k = location.hash.slice(1); const b = F('evNav').querySelector(`[data-p="${k}"]`); if (b && !b.classList.contains('on')) b.click(); };
+    window.addEventListener('hashchange', goSub);
     await load();
+    goSub();
     F('app').style.opacity = 1;
   })();
   </script>
