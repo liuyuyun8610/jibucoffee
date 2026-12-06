@@ -26,6 +26,16 @@
     .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
     .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
     .rs-chips button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
+    /* 點餐彈窗：從桌位點＋，點餐畫面浮在桌位圖上，送單後回到桌位 */
+    .sheet-mask { position: fixed; inset: 0; z-index: 44; background: rgba(46,34,22,.32); display: none; }
+    .sheet-mask.show { display: block; animation: sheetFade .18s ease-out; }
+    .pos.as-sheet { position: fixed; z-index: 45; top: calc(16px + env(safe-area-inset-top)); bottom: 16px; left: 104px; right: 16px; height: auto;
+      background: var(--bg); border-radius: 18px; overflow: hidden; box-shadow: 0 2px 6px rgba(46,34,22,.12), 0 18px 48px rgba(46,34,22,.22); animation: sheetIn .22s cubic-bezier(.2,.8,.2,1); }
+    .sheet-x { display: none; }
+    .pos.as-sheet .sheet-x { display: inline-flex; }
+    @keyframes sheetIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+    @keyframes sheetFade { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .pos.as-sheet, .sheet-mask.show { animation: none; } }
     .fl-wrap { display: grid; grid-template-columns: 1fr 280px; gap: 18px; padding: 20px 24px; align-items: start; }
     .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .fl-main .floor { background: #f7f3ed; border-radius: 16px; }
@@ -245,14 +255,15 @@
       </div>
     </div>
 
-    <!-- 點餐 -->
+    <!-- 點餐（從桌位點＋時以彈窗呈現，背景留著桌位圖）-->
+    <div class="sheet-mask" id="sheetMask"></div>
     <div class="pos" id="vPos" style="display:none">
       <div class="pos-left">
         <div class="cats"><div class="tabs" id="catTabs"></div></div>
         <div class="items" id="items"></div>
       </div>
       <div class="pos-right">
-        <div class="cart-h"><span class="t" id="cartTitle">新點單</span><button class="btn btn-ghost btn-sm" id="clearCart">清空</button></div>
+        <div class="cart-h"><span class="t" id="cartTitle">新點單</span><span style="display:flex; gap:6px"><button class="btn btn-ghost btn-sm" id="clearCart">清空</button><button class="btn btn-ghost btn-sm sheet-x" id="sheetClose">關閉</button></span></div>
         <div class="addto hidden" id="addto"><span id="addtoTxt"></span><button id="addtoCancel">改成新點單</button></div>
         <div class="cart" id="cart"></div>
         <div class="cart-f">
@@ -548,13 +559,13 @@
       F('cartCount').textContent = cart.reduce((s, l) => s + l.qty, 0) + ' 項';
       F('cartTotal').textContent = money(cartTotal());
       F('sendBtn').disabled = F('sendPayBtn').disabled = !cart.length;
-      F('cartTitle').textContent = addTo ? `加點到 ${addTo.ticket_no} 號` : '新點單';
+      F('cartTitle').textContent = addTo ? `加點到 ${addTo.ticket_no} 號${addTo.table_label ? '・' + addTo.table_label : ''}` : pickTable ? `${pickTable.label}・新點單` : '新點單';
       F('addto').classList.toggle('hidden', !addTo);
       if (addTo) F('addtoTxt').textContent = `${addTo.ticket_no} 號${addTo.table_label ? '・' + addTo.table_label : ''}・目前 ${money(addTo.total)}`;
       F('newOpts').style.display = addTo ? 'none' : '';
       F('sendBtn').textContent = addTo ? '送出加點' : '送單';
       F('sendPayBtn').style.display = addTo ? 'none' : '';
-      F('tablePick').textContent = pickTable ? `桌位：${pickTable.label}（點此更換）` : '選桌位（可不選）';
+      F('tablePick').textContent = pickTable ? `桌位 ${pickTable.label}・換桌` : '選桌位（可不選）';
       F('tablePick').style.color = pickTable ? 'var(--accent-deep)' : '';
       F('custPick').textContent = curCust ? `客人：${curCust.name}` : '記到客人（可不選）';
       F('custPick').style.color = curCust ? 'var(--accent-deep)' : '';
@@ -567,7 +578,7 @@
       renderCart();
     });
     F('clearCart').onclick = () => { if (cart.length && confirm('清空這一單？')) { cart = []; renderCart(); } };
-    F('addtoCancel').onclick = () => { addTo = null; renderCart(); };
+    F('addtoCancel').onclick = () => { if (addTo && addTo.table_id) pickTable = flTables.find(t => t.id === addTo.table_id) || null; addTo = null; renderCart(); };   // 改開新單：保留同一桌
     F('dineSeg').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; dine = b.dataset.d; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x === b)); });
 
     // ── 品項選項（溫度單選、其他可複選；時價填價格）──
@@ -708,7 +719,7 @@
       show('detMask', true);
     }
     F('detClose').onclick = () => { show('detMask', false); if (curView === 'floor') { fromFloor = false; loadFloor(); } };
-    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); switchView('pos'); renderCart(); };   // fromFloor 保留：加點完回桌位
+    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); renderCart(); if (curView === 'floor') { fromFloor = true; openSheet(); } else switchView('pos'); };   // 從桌位來：加點用彈窗
     F('detPay').onclick = () => { show('detMask', false); openPay(det); };
     F('detLines').addEventListener('click', e => {
       const rp = e.target.closest('[data-rp]');
@@ -1060,7 +1071,7 @@
       const b = flBusy[t.id]; cart = []; sendId = null; curCust = null; fromFloor = true;
       if (b && !forceNew) { addTo = b.orders[b.orders.length - 1]; pickTable = null; }
       else { addTo = null; pickTable = t; dine = '內用'; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x.dataset.d === '內用')); }
-      renderCart(); switchView('pos');
+      renderCart(); openSheet();
     }
     let flPickT = null;
     F('flAreas').addEventListener('click', e => { const b = e.target.closest('[data-fa]'); if (!b) return; flArea = Number(b.dataset.fa); drawFloor(); });
@@ -1079,14 +1090,20 @@
     F('flPickList').addEventListener('click', openLoose);
     F('flPickNew').onclick = () => { show('flPickMask', false); orderFor(flPickT, true); };
     F('flPickCancel').onclick = () => show('flPickMask', false);
-    F('flTakeout').onclick = () => { cart = []; addTo = null; pickTable = null; sendId = null; curCust = null; fromFloor = true; renderCart(); switchView('pos'); };
-    const backToFloor = () => { if (fromFloor) { fromFloor = false; switchView('floor'); } else if (curView === 'floor') loadFloor(); };
+    F('flTakeout').onclick = () => { cart = []; addTo = null; pickTable = null; sendId = null; curCust = null; fromFloor = true; renderCart(); openSheet(); };
+    const sheetOpen = () => F('vPos').classList.contains('as-sheet');
+    function openSheet() { F('vPos').classList.add('as-sheet'); F('vPos').style.display = ''; F('sheetMask').classList.add('show'); }
+    function closeSheet() { F('vPos').classList.remove('as-sheet'); F('sheetMask').classList.remove('show'); F('vPos').style.display = curView === 'pos' ? '' : 'none'; }
+    const askCloseSheet = () => { if (cart.length && !confirm('這一單還沒送出，要放棄嗎？')) return; cart = []; addTo = null; pickTable = null; curCust = null; fromFloor = false; renderCart(); closeSheet(); };
+    F('sheetClose').onclick = askCloseSheet;
+    F('sheetMask').onclick = askCloseSheet;
+    const backToFloor = () => { if (sheetOpen()) closeSheet(); if (fromFloor) { fromFloor = false; if (curView !== 'floor') switchView('floor'); else loadFloor(); } else if (curView === 'floor') loadFloor(); };
     setInterval(() => { if (curView === 'floor' && !document.querySelector('.modal-mask.show')) loadFloor(); }, 30000);
 
     // ── 切換畫面 ──
     let curView = 'floor';
     function switchView(v) {
-      curView = v;
+      curView = v; if (sheetOpen()) closeSheet();
       F('vFloor').style.display = v === 'floor' ? '' : 'none';
       if (v === 'floor') loadFloor();
       [...F('viewTabs').children].forEach(x => x.classList.toggle('active', x.dataset.v === v));
