@@ -23,6 +23,16 @@
     .sb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sb .badge-n { position: absolute; top: 5px; right: 12px; margin: 0; font-style: normal; }
     #app, #vSettings { height: 100%; }
+    .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
+    .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
+    .rs-chips button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
+    .fl-wrap { display: grid; grid-template-columns: 1fr 280px; gap: 18px; padding: 20px 24px; align-items: start; }
+    .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .fl-main .floor { background: #fff; border: 1px solid var(--line); }
+    .fl-loose { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; width: 100%; min-height: 56px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #615C5A; font-family: var(--f-sans); text-align: left; cursor: pointer; }
+    .fl-loose .no { font-size: 22px; font-weight: 700; color: #3b3029; font-variant-numeric: tabular-nums; }
+    .fl-loose .amt { font-weight: 700; font-variant-numeric: tabular-nums; color: #3b3029; }
+    .fl-loose small { grid-column: 2 / -1; color: var(--ink-faint); font-size: 12px; }
     .cust-list { max-height: 46vh; overflow: auto; margin-top: 10px; }
     .cust-list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; text-align: left; min-height: 56px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 16px; cursor: pointer; }
     .cust-list button.on { background: #f1ede9; }
@@ -205,7 +215,8 @@
   <!-- 12/06 使用者指定：功能列改成最左側直立 bar，SVG 圖示＋下方中文（Noto Sans TC Medium） -->
   <nav class="side" id="viewTabs" aria-label="收銀功能">
     <img class="side-logo" src="../logo.png" alt="一坨咖啡" />
-    <button class="sb active" data-v="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15.5z"/><path d="M16 12h1.3a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4.5c-.8 1 .8 2 0 3M12 4.5c-.8 1 .8 2 0 3"/></svg><span>點餐</span></button>
+    <button class="sb active" data-v="floor"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>桌位</span></button>
+    <button class="sb" data-v="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5h11v5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15.5z"/><path d="M16 12h1.3a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4.5c-.8 1 .8 2 0 3M12 4.5c-.8 1 .8 2 0 3"/></svg><span>點餐</span></button>
     <button class="sb" data-v="open"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11v15l-1.9-1.2-1.9 1.2-1.7-1.2-1.7 1.2-1.9-1.2-1.9 1.2z"/><path d="M9.5 9h5M9.5 12.5h5M9.5 16h2.5"/></svg><span>未結帳</span><i class="badge-n hidden" id="openN"></i></button>
     <button class="sb" data-v="wait"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.8" r="2.8"/><path d="M4.5 19c.5-3 2.2-4.6 4.5-4.6s4 1.6 4.5 4.6"/><circle cx="16.6" cy="9.3" r="2.3"/><path d="M15.2 14.6c2.3-.4 3.9.9 4.3 3.9"/></svg><span>候位</span><i class="badge-n hidden" id="waitN"></i></button>
     <button class="sb" data-v="orders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 15.5v-3M12 15.5v-6.5M15.5 15.5v-4.5"/></svg><span>今日訂單</span></button>
@@ -215,8 +226,27 @@
   </nav>
   <main class="main">
   <div id="app" style="opacity:0">
+    <!-- 桌位（首頁）：客人自己選位，坐下後再來點；結帳也從這裡看是哪一桌 -->
+    <div class="pane" id="vFloor">
+      <div class="fl-wrap">
+        <div class="fl-main">
+          <div class="fl-head">
+            <h2 class="card-h" style="margin:0">桌位 <span class="faint" id="flSum"></span></h2>
+            <div class="tabs" id="flAreas" style="margin:0; border:0"></div>
+          </div>
+          <svg class="floor" id="flFloor"></svg>
+          <p class="faint" style="margin:8px 0 0">點桌子右上角「＋」幫那桌點餐；深色＝還沒結帳，點一下看單、加點或結帳。</p>
+        </div>
+        <div class="fl-side">
+          <button class="pay-btn" id="flTakeout">外帶／不指定桌 點餐</button>
+          <h3 class="label" style="margin:18px 0 8px">不在桌上的未結帳</h3>
+          <div id="flLoose"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- 點餐 -->
-    <div class="pos" id="vPos">
+    <div class="pos" id="vPos" style="display:none">
       <div class="pos-left">
         <div class="cats"><div class="tabs" id="catTabs"></div></div>
         <div class="items" id="items"></div>
@@ -354,6 +384,18 @@
     </div>
   </div>
 
+  <!-- 一桌有多張未結帳單時選一張 -->
+  <div class="modal-mask" id="flPickMask">
+    <div class="modal" style="max-width:420px">
+      <h3 class="modal-h" id="flPickTitle"></h3>
+      <div id="flPickList"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px">
+        <button class="btn btn-ghost" id="flPickNew">這桌開新單</button>
+        <button class="btn btn-ghost" id="flPickCancel">取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 送單完成 -->
   <div class="modal-mask" id="sentMask">
     <div class="modal" style="max-width:380px; text-align:center">
@@ -435,7 +477,9 @@
     <div class="modal" style="max-width:420px">
       <h3 class="modal-h" id="reasonTitle"></h3>
       <p class="faint" id="reasonHint" style="margin-top:-8px"></p>
-      <div class="field"><label class="label">原因</label><input class="input" id="reasonIn" placeholder="例：點錯、客人取消" /></div>
+      <div class="field"><label class="label">原因</label>
+        <div class="rs-chips" id="reasonChips"><button type="button" data-r="客人取消">客人取消</button><button type="button" data-r="點錯">點錯</button></div>
+        <input class="input" id="reasonIn" placeholder="其他原因可以自己打" /></div>
       <div style="display:flex; gap:8px; justify-content:flex-end">
         <button class="btn btn-ghost" id="reasonCancel">取消</button>
         <button class="btn btn-primary" id="reasonOk" style="background:var(--danger)">確定</button>
@@ -621,7 +665,7 @@
 
     F('sendBtn').onclick = () => send(false);
     F('sendPayBtn').onclick = () => send(true);
-    F('sentOk').onclick = () => show('sentMask', false);
+    F('sentOk').onclick = () => { show('sentMask', false); backToFloor(); };
 
     // ── 未結帳 ──
     let openOrders = [];
@@ -663,8 +707,8 @@
       F('detVoid').style.display = canVoid ? '' : 'none';
       show('detMask', true);
     }
-    F('detClose').onclick = () => show('detMask', false);
-    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); switchView('pos'); renderCart(); };
+    F('detClose').onclick = () => { show('detMask', false); if (curView === 'floor') { fromFloor = false; loadFloor(); } };
+    F('detAdd').onclick = () => { addTo = det; cart = []; show('detMask', false); switchView('pos'); renderCart(); };   // fromFloor 保留：加點完回桌位
     F('detPay').onclick = () => { show('detMask', false); openPay(det); };
     F('detLines').addEventListener('click', e => {
       const rp = e.target.closest('[data-rp]');
@@ -679,7 +723,7 @@
     F('detVoid').onclick = () => askReason(`作廢 ${det.ticket_no} 號整張單`, '整張單都不算營收，會留下紀錄。', async r => {
       const { error } = await sb.rpc('pos_void_order', { p_id: det.id, p_reason: r });
       if (error) return toast(error.message, 'error');
-      show('detMask', false); toast('已作廢'); loadOpen();
+      show('detMask', false); toast('已作廢'); if (curView === 'floor') { fromFloor = false; loadFloor(); } else loadOpen();
     });
 
     // ── 記到客人（點餐客人資料，db/68）──
@@ -767,7 +811,7 @@
       F('doneNo').textContent = data.ticket_no;
       F('doneInfo').textContent = info + (carrierVal() ? `・載具 ${carrierVal()}` : '');
       F('payForm').style.display = 'none'; F('payDone').style.display = '';
-      refreshOpenCount(); if (curView === 'open') loadOpen();
+      refreshOpenCount(); if (curView === 'open') loadOpen(); if (curView === 'floor') loadFloor();
       if (!data.dup) printReceipt(data.id || payOrder.id);
     }
 
@@ -829,11 +873,15 @@
     F('lpScan').onclick = async () => { const v = await scanCode('掃客人的 LINE Pay 付款碼'); if (v) lpCharge(v); };
     F('lpKey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lpCharge(F('lpKey').value); } });
 
-    F('doneOk').onclick = () => show('payMask', false);
+    F('doneOk').onclick = () => { show('payMask', false); backToFloor(); };
 
     // ── 原因輸入 ──
     let reasonCb = null;
-    function askReason(title, hint, cb) { reasonCb = cb; F('reasonTitle').textContent = title; F('reasonHint').textContent = hint; F('reasonIn').value = ''; show('reasonMask', true); }
+    function askReason(title, hint, cb) { reasonCb = cb; F('reasonTitle').textContent = title; F('reasonHint').textContent = hint; F('reasonIn').value = ''; syncChips(); show('reasonMask', true); }
+    // 預設膠囊：客人取消／點錯（點一下帶入原因，也可以自己打）
+    const syncChips = () => [...F('reasonChips').children].forEach(x => x.classList.toggle('on', x.dataset.r === F('reasonIn').value.trim()));
+    F('reasonChips').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; F('reasonIn').value = b.dataset.r; syncChips(); });
+    F('reasonIn').addEventListener('input', syncChips);
     F('reasonCancel').onclick = () => show('reasonMask', false);
     F('reasonOk').onclick = () => { const r = F('reasonIn').value.trim(); if (!r) return toast('請填原因', 'error'); show('reasonMask', false); reasonCb && reasonCb(r); };
 
@@ -983,10 +1031,64 @@
     refreshWaitCount();
     setInterval(() => { if (curView === 'wait') loadWait(); else refreshWaitCount(); }, 60000);   // 等候分鐘數每分鐘更新
 
+    // ── 桌位首頁 ──
+    let flAreas = [], flTables = [], flArea = null, flBusy = {}, fromFloor = false;
+    async function loadFloor() {
+      const [a, t, o] = await Promise.all([
+        sb.from('pos_areas').select('*').eq('is_active', true).order('sort_order').order('id'),
+        sb.from('pos_tables').select('*').eq('is_active', true),
+        sb.from('pos_orders').select('*, pos_order_items(*), pos_customers(name)').eq('status', 'open').order('created_at'),
+      ]);
+      if (a.error || t.error || o.error) return toast((a.error || t.error || o.error).message, 'error');
+      flAreas = a.data; flTables = t.data; openOrders = o.data; setOpenBadge(openOrders.length); flBusy = {};
+      openOrders.filter(x => x.table_id).forEach(x => (flBusy[x.table_id] = flBusy[x.table_id] || { busy: true, orders: [] }).orders.push(x));
+      Object.values(flBusy).forEach(b => { const sum = b.orders.reduce((s, x) => s + x.total, 0), m = mins(b.orders[0].created_at); b.sub = `${money(sum)}\n${m} 分`; });
+      if (!flAreas.find(x => x.id === flArea)) flArea = flAreas[0] && flAreas[0].id;
+      const used = Object.keys(flBusy).length, total = openOrders.reduce((s, x) => s + x.total, 0);
+      F('flSum').textContent = openOrders.length ? `${used} 桌用餐中・未結帳 ${money(total)}` : '';
+      drawFloor();
+      const loose = openOrders.filter(x => !x.table_id || !flTables.find(t => t.id === x.table_id));
+      F('flLoose').innerHTML = loose.map(x => `<button class="fl-loose" data-lo="${x.id}"><span class="no">${x.ticket_no}</span><span>${esc(x.table_label || x.dine)}</span><span class="amt">${money(x.total)}</span>
+        <small>${x.pos_order_items.filter(i => !i.voided).map(i => esc(i.name) + (i.qty > 1 ? ' ×' + i.qty : '')).join('、')}</small></button>`).join('') || '<p class="faint" style="margin:0">沒有。</p>';
+    }
+    function drawFloor() {
+      F('flAreas').innerHTML = flAreas.length > 1 ? flAreas.map(x => `<button class="tab ${x.id === flArea ? 'active' : ''}" data-fa="${x.id}">${esc(x.name)}</button>`).join('') : '';
+      Floor.draw(F('flFloor'), flTables.filter(t => t.area_id === flArea), { state: flBusy, plus: true });
+    }
+    // 幫某桌點餐：空桌開新單；有單就加點到最新那張
+    function orderFor(t, forceNew) {
+      const b = flBusy[t.id]; cart = []; sendId = null; curCust = null; fromFloor = true;
+      if (b && !forceNew) { addTo = b.orders[b.orders.length - 1]; pickTable = null; }
+      else { addTo = null; pickTable = t; dine = '內用'; [...F('dineSeg').children].forEach(x => x.classList.toggle('on', x.dataset.d === '內用')); }
+      renderCart(); switchView('pos');
+    }
+    let flPickT = null;
+    F('flAreas').addEventListener('click', e => { const b = e.target.closest('[data-fa]'); if (!b) return; flArea = Number(b.dataset.fa); drawFloor(); });
+    F('flFloor').addEventListener('click', e => {
+      const g = e.target.closest('.tb'); if (!g) return;
+      const t = flTables.find(x => x.id === Number(g.dataset.t)), b = flBusy[t.id];
+      if (e.target.closest('[data-plus]') || !b) return orderFor(t);
+      if (b.orders.length === 1) { fromFloor = true; return openDetail(b.orders[0]); }
+      flPickT = t; F('flPickTitle').textContent = `${t.label} 有 ${b.orders.length} 張單`;
+      F('flPickList').innerHTML = b.orders.map(x => `<button class="fl-loose" data-lo="${x.id}"><span class="no">${x.ticket_no}</span><span>${hm(x.created_at)} 點餐</span><span class="amt">${money(x.total)}</span>
+        <small>${x.pos_order_items.filter(i => !i.voided).map(i => esc(i.name)).join('、')}</small></button>`).join('');
+      show('flPickMask', true);
+    });
+    const openLoose = e => { const b = e.target.closest('[data-lo]'); if (!b) return; show('flPickMask', false); fromFloor = true; openDetail(openOrders.find(x => x.id === b.dataset.lo)); };
+    F('flLoose').addEventListener('click', openLoose);
+    F('flPickList').addEventListener('click', openLoose);
+    F('flPickNew').onclick = () => { show('flPickMask', false); orderFor(flPickT, true); };
+    F('flPickCancel').onclick = () => show('flPickMask', false);
+    F('flTakeout').onclick = () => { cart = []; addTo = null; pickTable = null; sendId = null; curCust = null; fromFloor = true; renderCart(); switchView('pos'); };
+    const backToFloor = () => { if (fromFloor) { fromFloor = false; switchView('floor'); } else if (curView === 'floor') loadFloor(); };
+    setInterval(() => { if (curView === 'floor' && !document.querySelector('.modal-mask.show')) loadFloor(); }, 30000);
+
     // ── 切換畫面 ──
-    let curView = 'pos';
+    let curView = 'floor';
     function switchView(v) {
       curView = v;
+      F('vFloor').style.display = v === 'floor' ? '' : 'none';
+      if (v === 'floor') loadFloor();
       [...F('viewTabs').children].forEach(x => x.classList.toggle('active', x.dataset.v === v));
       F('vPos').style.display = v === 'pos' ? '' : 'none';
       F('vOpen').style.display = v === 'open' ? '' : 'none';
@@ -999,7 +1101,7 @@
       if (v === 'open') loadOpen();
       if (v === 'orders') loadOrders();
     }
-    F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) switchView(b.dataset.v); });
+    F('viewTabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { fromFloor = false; switchView(b.dataset.v); } });
     F('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...F('setTabs').children].forEach(x => x.classList.toggle('on', x === b)); F('setFrame').src = b.dataset.s + '?embed=1'; });
 
     // ── 出單 ──
@@ -1030,7 +1132,7 @@
       for (const p of ps) { const r = await EPrint.send(p.host, EPrint.receiptXml(o, items)); if (!r.ok) toast(`結帳明細沒印出（${p.name}：${r.error}）`, 'error'); }
     }
 
-    renderCats(); renderItems(); renderCart(); refreshOpenCount(); loadPrinters();
+    renderCats(); renderItems(); renderCart(); loadPrinters(); switchView('floor');
     F('app').style.opacity = 1;
   })();
   </script>
