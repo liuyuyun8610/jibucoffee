@@ -1,6 +1,6 @@
 /* 桌位平面圖（2026-12-05）：後台 tables.html 編輯、收銀 pos.html 選桌共用。
    以格為單位：寬 48 × 高 40；形狀 square 方桌／wide 寬桌／long 長桌／round 圓桌。
-   依賴：無（純 SVG）。用法：Floor.draw(svgEl, tables, { selected, state: {tableId: {busy, sub}}, plus })；plus＝每桌右上角加「＋」（收銀首頁快速點餐） */
+   依賴：無（純 SVG）。用法：Floor.draw(svgEl, tables, { selected, state: {tableId: {busy, sub}}, plus })；plus＝收銀模式（空桌中間大「＋」、點整張桌子）、fit＝放大到桌子範圍、plain＝不畫格線 */
 (function () {
   const W = 48, H = 40;
   const SIZE = { square: [5, 5], wide: [8, 4], long: [4, 8], round: [5, 5] };
@@ -11,13 +11,14 @@
   // 一張桌子的 SVG（座標原點＝左上角格）
   function shape(t, cls, sub, plus) {
     const [w, h] = SIZE[t.shape] || SIZE.round;
-    const px = t.x + w - (t.shape === 'round' ? .7 : .75), py = t.y + (t.shape === 'round' ? .7 : .75);
-    const plusSvg = plus ? `<g class="tb-plus" data-plus="${t.id}"><circle cx="${px}" cy="${py}" r=".8"/><path d="M${px - .38} ${py}h.76M${px} ${py - .38}v.76"/></g>` : '';
+    // 收銀模式（plus）：空桌中間一個大「＋」，桌名在上；有單的桌改顯示金額與時間
+    const mx = t.x + w / 2, my = t.y + h / 2 + (h < 5 ? .55 : .6);
+    const plusSvg = plus && !sub ? `<path class="tb-plus" data-plus="${t.id}" d="M${mx - .6} ${my}h1.2M${mx} ${my - .6}v1.2"/>` : '';
     const body = t.shape === 'round'
       ? `<ellipse class="tb-body" cx="${t.x + w / 2}" cy="${t.y + h / 2}" rx="${w / 2 - .15}" ry="${h / 2 - .15}"/>`
       : `<rect class="tb-body" x="${t.x + .15}" y="${t.y + .15}" width="${w - .3}" height="${h - .3}" rx=".7"/>`;
     const subs = sub ? String(sub).split('\n') : [];
-    const cy = t.y + h / 2 + (subs.length === 2 ? -1 : subs.length ? -.55 : .5);
+    const cy = plus ? t.y + h / 2 - (subs.length ? .95 : h < 5 ? .35 : .55) : t.y + h / 2 + (subs.length === 2 ? -1 : subs.length ? -.55 : .5);
     return `<g class="tb ${cls || ''}" data-t="${t.id}">${body}
       <text class="tb-lbl" x="${t.x + w / 2}" y="${cy}" text-anchor="middle">${esc(t.label)}</text>
       ${subs.map((x, i) => `<text class="tb-sub" x="${t.x + w / 2}" y="${cy + 1.45 + i * 1.25}" text-anchor="middle">${esc(x)}</text>`).join('')}${plusSvg}</g>`;
@@ -26,11 +27,18 @@
   function draw(svg, tables, opts) {
     opts = opts || {};
     const st = opts.state || {};
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    // fit：只框住有桌子的範圍，桌子放大填滿畫面（收銀用）
+    let vb = [0, 0, W, H];
+    if (opts.fit && tables.length) {
+      const xs = tables.map(t => [t.x, t.x + (SIZE[t.shape] || SIZE.round)[0]]).flat(), ys = tables.map(t => [t.y, t.y + (SIZE[t.shape] || SIZE.round)[1]]).flat();
+      const x0 = Math.max(0, Math.min(...xs) - 1), y0 = Math.max(0, Math.min(...ys) - 1), x1 = Math.min(W, Math.max(...xs) + 1), y1 = Math.min(H, Math.max(...ys) + 1);
+      vb = [x0, y0, x1 - x0, y1 - y0];
+    }
+    svg.setAttribute('viewBox', vb.join(' '));
     svg.innerHTML = `<defs><pattern id="fl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#efe9de" stroke-width=".05"/></pattern>
         <pattern id="fl-grid5" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#e4dccd" stroke-width=".07"/></pattern></defs>
-      <rect width="${W}" height="${H}" fill="#fff"/><rect width="${W}" height="${H}" fill="url(#fl-grid)"/><rect width="${W}" height="${H}" fill="url(#fl-grid5)"/>
-      <rect width="${W}" height="${H}" fill="none" stroke="#e8e3d8" stroke-width=".12"/>
+      <rect width="${W}" height="${H}" fill="#fff"/>${opts.plain ? '' : `<rect width="${W}" height="${H}" fill="url(#fl-grid)"/><rect width="${W}" height="${H}" fill="url(#fl-grid5)"/>
+      <rect width="${W}" height="${H}" fill="none" stroke="#e8e3d8" stroke-width=".12"/>`}
       ${tables.map(t => shape(t, [opts.selected === t.id ? 'sel' : '', st[t.id] && st[t.id].busy ? 'busy' : ''].join(' '), st[t.id] && st[t.id].sub, opts.plus)).join('')}`;
   }
 
@@ -60,9 +68,7 @@
       .floor .tb.sel .tb-body { fill: #8b6f47; stroke: #5c4830; stroke-width: .22; }
       .floor .tb.sel .tb-lbl, .floor .tb.sel .tb-sub { fill: #fff; }
       .floor .tb.dragging { opacity: .75; }
-      .floor .tb-plus circle { fill: #fff; stroke: #8b6f47; stroke-width: .1; }
-      .floor .tb-plus path { stroke: #5c4830; stroke-width: .16; stroke-linecap: round; pointer-events: none; }
-      .floor .tb.busy .tb-plus circle { fill: #C7C0BB; stroke: #fff; }
+      .floor .tb-plus { stroke: #a8916f; stroke-width: .12; stroke-linecap: round; pointer-events: none; }
       .floor .tb.dragging .tb-body { stroke-dasharray: .4 .3; }`;
     document.head.appendChild(css);
   }

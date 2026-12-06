@@ -235,7 +235,7 @@
             <div class="tabs" id="flAreas" style="margin:0; border:0"></div>
           </div>
           <svg class="floor" id="flFloor"></svg>
-          <p class="faint" style="margin:8px 0 0">點桌子右上角「＋」幫那桌點餐；深色＝還沒結帳，點一下看單、加點或結帳。</p>
+          <p class="faint" style="margin:8px 0 0">點空桌（＋）幫那桌點餐；深色＝還沒結帳，點一下看單、加點或結帳。</p>
         </div>
         <div class="fl-side">
           <button class="pay-btn" id="flTakeout">外帶／不指定桌 點餐</button>
@@ -1053,7 +1053,7 @@
     }
     function drawFloor() {
       F('flAreas').innerHTML = flAreas.length > 1 ? flAreas.map(x => `<button class="tab ${x.id === flArea ? 'active' : ''}" data-fa="${x.id}">${esc(x.name)}</button>`).join('') : '';
-      Floor.draw(F('flFloor'), flTables.filter(t => t.area_id === flArea), { state: flBusy, plus: true });
+      Floor.draw(F('flFloor'), flTables.filter(t => t.area_id === flArea), { state: flBusy, plus: true, fit: true, plain: true });
     }
     // 幫某桌點餐：空桌開新單；有單就加點到最新那張
     function orderFor(t, forceNew) {
@@ -1067,7 +1067,7 @@
     F('flFloor').addEventListener('click', e => {
       const g = e.target.closest('.tb'); if (!g) return;
       const t = flTables.find(x => x.id === Number(g.dataset.t)), b = flBusy[t.id];
-      if (e.target.closest('[data-plus]') || !b) return orderFor(t);
+      if (!b) return orderFor(t);   // 空桌：點整張桌子就開始點餐
       if (b.orders.length === 1) { fromFloor = true; return openDetail(b.orders[0]); }
       flPickT = t; F('flPickTitle').textContent = `${t.label} 有 ${b.orders.length} 張單`;
       F('flPickList').innerHTML = b.orders.map(x => `<button class="fl-loose" data-lo="${x.id}"><span class="no">${x.ticket_no}</span><span>${hm(x.created_at)} 點餐</span><span class="amt">${money(x.total)}</span>
