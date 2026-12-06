@@ -37,6 +37,8 @@
   </style>
 </head>
 <body>
+  <script>/* 在後台店務分頁內嵌時（?embed=1）不顯示上方列 */ if (/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('embed');</script>
+  <style>.embed .topbar { display: none; } .embed body, html.embed body { padding-top: 0; } .embed .wrap { padding-top: 8px; }</style>
   <div class="topbar">
     <div class="brand">一坨咖啡 <small>營業報表</small></div>
     <div class="right">
