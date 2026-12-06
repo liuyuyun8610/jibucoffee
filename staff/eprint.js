@@ -38,7 +38,7 @@
 
   /* 結帳明細（不是發票）：店名、取餐號、品項金額、合計、付款方式 */
   function receiptXml(o, items, opt = {}) {
-    const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳' };
+    const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳', mixed: 'AA 分開付' };
     let b = `<text align="center"/><text dw="true" dh="true" em="true"/>${T('一坨咖啡')}${NL}<text dw="false" dh="false" em="false"/>`;
     b += `${T('結帳明細（非發票）')}${NL}${T(o.ticket_no + ' 號　' + hm(o.paid_at))}${NL}<text align="left"/>${T('-'.repeat(COLS))}${NL}`;
     items.forEach(i => {
