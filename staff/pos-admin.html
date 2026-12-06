@@ -561,6 +561,11 @@
     });
 
     await load(); renderProd();
+    // 收銀 App「設定」：出單機是自己一個頁籤（?sec=print），商品・註記那頁就不放出單機
+    if (/[?&]embed=1/.test(location.search)) {
+      const toPrint = /[?&]sec=print/.test(location.search), pb = F('secTabs').querySelector('[data-s="print"]');
+      if (toPrint) { pb.click(); F('secTabs').style.display = 'none'; } else pb.style.display = 'none';
+    }
     if (location.hash === '#recipe') F('secTabs').querySelector('[data-s="recipe"]').click();
     F('app').style.opacity = 1;
   })();
