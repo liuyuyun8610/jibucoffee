@@ -48,6 +48,7 @@
       font-family: var(--f-sans); box-shadow: 0 1px 2px rgba(92,72,48,.08), 0 4px 14px rgba(92,72,48,.08); transition: transform .12s ease-out, box-shadow .12s; }
     .pu-card:active { transform: scale(.98); box-shadow: 0 1px 2px rgba(92,72,48,.12); }
     .pu-card .nm { font-size: 22px; font-weight: 700; color: #3b3029; }
+    .pu-card .sh { font-size: 13px; color: #615C5A; font-variant-numeric: tabular-nums; }
     .pu-card .st { font-size: 14px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
     .pu-card .go { margin-top: auto; font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #f1ede9; color: #615C5A; }
     .pu-card.on { background: linear-gradient(#fff, #fbf7f1); }
@@ -368,7 +369,7 @@
     <div class="pane" id="vPunch" style="display:none">
       <div class="pu-wrap">
         <div class="pu-clock"><div class="t" id="puNow"></div><div class="d" id="puDate"></div></div>
-        <p class="faint" style="text-align:center; margin:0 0 20px">點自己的名字打卡。第一次用要先在手機「我的」設定 4 位數打卡密碼。</p>
+        <p class="faint" style="text-align:center; margin:0 0 20px">只列出今天班表上的人。點自己的名字打卡；第一次用要先在手機「我的」設定 4 位數打卡密碼。</p>
         <div class="pu-grid" id="puGrid"></div>
       </div>
     </div>
@@ -1306,8 +1307,8 @@
       F('puGrid').innerHTML = puRows.map(r => {
         const on = r.clock_in && !r.clock_out, done = r.clock_in && r.clock_out;
         const st = done ? `${hm(r.clock_in)} – ${hm(r.clock_out)}` : on ? `${hm(r.clock_in)} 上班中` : '還沒上班';
-        return `<button class="pu-card ${on ? 'on' : ''} ${done ? 'done' : ''}" data-pu="${r.id}"><span class="nm">${esc(r.name)}</span><span class="st">${st}</span><span class="go">${done ? '今天已完成' : on ? '下班打卡' : '上班打卡'}</span></button>`;
-      }).join('') || '<p class="faint">沒有員工資料。</p>';
+        return `<button class="pu-card ${on ? 'on' : ''} ${done ? 'done' : ''}" data-pu="${r.id}"><span class="nm">${esc(r.name)}</span>${r.shift ? `<span class="sh">班表 ${esc(r.shift)}</span>` : ''}<span class="st">${st}</span><span class="go">${done ? '今天已完成' : on ? '下班打卡' : '上班打卡'}</span></button>`;
+      }).join('') || '<p class="faint" style="grid-column:1/-1; text-align:center; padding:30px 0">今天班表上沒有人。臨時代班請用手機打卡，或請老闆先排班。</p>';
     }
     const drawDots = () => [...F('puDots').children].forEach((d, i) => d.classList.toggle('on', i < puPin.length));
     F('puPad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('') + '<button class="fn" data-k="c">清除</button><button data-k="0">0</button><button class="fn" data-k="b">刪除</button>';
