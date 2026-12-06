@@ -56,7 +56,10 @@
     .tg { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line-soft); cursor: pointer; }
     .tg:first-of-type { border-top: 0; }
     .tg b { display: block; font-weight: 500; color: #3b3029; font-size: 15px; }
-    .tg small { color: var(--ink-faint); font-size: 13px; }
+    .tg small { display: block; color: var(--ink-faint); font-size: 13px; margin-bottom: 2px; }
+    .tg.lv2 { margin-left: 24px; }
+    .tg.lv3 { margin-left: 48px; }
+    .tg.off { opacity: .45; }
     .tg input { appearance: none; width: 44px; height: 26px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background-color .15s; flex: none; }
     .tg input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
     .tg input:checked { background: #8b6f47; }
@@ -112,8 +115,10 @@
         <div style="display:flex; gap:8px; margin-top:10px"><input class="input" id="mailIn" type="email" placeholder="加入電子信箱" style="flex:1" /><button class="btn btn-ghost" id="mailAdd">＋ 加入</button></div>
         <p class="faint" style="margin:8px 0 0; font-size:13px">最多 10 組。用來在單數月 1 號提醒「上傳沒用完的空白字軌」、雙數月 24 號提醒「新增下期字軌」。<b>目前系統還沒接寄信服務，信箱先存著，接上後才會開始寄。</b></p></div>
       <div class="card"><h3 class="ev-h">進階設定</h3>
-        <label class="tg"><span><b>結帳時可以手動開關發票</b><small>收銀發票選項多一個「不開」</small></span><input type="checkbox" id="cSkip" /></label>
-        <label class="tg" id="defRow"><span><b>結帳時預設開立電子發票</b><small>關掉的話，預設選「不開」，要開再點</small></span><input type="checkbox" id="cDef" /></label></div>
+        <label class="tg"><span><small>收銀 App</small><b>啟用進階設定</b></span><input type="checkbox" id="cAdv" /></label>
+        <label class="tg lv2" id="skipRow"><span><small>電子發票模組開關</small><b>結帳時，可以手動啟用或停用電子發票</b></span><input type="checkbox" id="cSkip" /></label>
+        <label class="tg lv3" id="defRow"><span><small>預設狀態</small><b>結帳時，預設開立電子發票</b></span><input type="checkbox" id="cDef" /></label>
+        <p class="faint" style="margin:10px 0 0; font-size:13px">打開「模組開關」後，收銀結帳的發票選項會多一個「不開」；關掉「預設狀態」的話，結帳時預設就是「不開」。</p></div>
     </section>
     <section class="ev-pane" id="pMatch">
     <div class="top-row">
@@ -282,13 +287,16 @@
       document.querySelector(`[name="en"][value="${c.enabled ? 1 : 0}"]`).checked = true;
       F('cTax').value = c.tax_type; F('cRate').value = +(Number(c.tax_rate) * 100).toFixed(2); F('cPer').value = c.per_product ? '1' : '0';
       F('cBan').value = c.seller_ban; F('cName').value = c.seller_name; F('cAddr').value = c.seller_address || ''; F('cTitle').value = c.print_title;
-      F('cSkip').checked = c.allow_skip; F('cDef').checked = c.default_issue;
+      F('cAdv').checked = c.advanced; F('cSkip').checked = c.allow_skip; F('cDef').checked = c.default_issue;
       drawMails(); drawPer(); syncCfg();
       F('cfgSave').disabled = true; F('cfgSaved').textContent = '';
     }
     function syncCfg() {
       F('perList').style.display = F('cPer').value === '1' ? '' : 'none';
-      F('defRow').style.opacity = F('cSkip').checked ? 1 : .45; F('cDef').disabled = !F('cSkip').checked;
+      // 三層連動（照 iCHEF）：上一層關掉，下一層就不能改
+      const adv = F('cAdv').checked, skip = adv && F('cSkip').checked;
+      F('skipRow').classList.toggle('off', !adv); F('cSkip').disabled = !adv;
+      F('defRow').classList.toggle('off', !skip); F('cDef').disabled = !skip;
       F('cRate').disabled = F('cTax').value !== '1';
     }
     function drawMails() {
@@ -318,7 +326,7 @@
       F('cfgSave').disabled = true;
       const patch = { enabled: document.querySelector('[name="en"]:checked').value === '1', tax_type: Number(F('cTax').value), tax_rate: rate / 100,
         per_product: F('cPer').value === '1', seller_ban: ban, seller_name: F('cName').value.trim(), seller_address: F('cAddr').value.trim() || null,
-        print_title: F('cTitle').value.trim() || '一坨咖啡', remind_emails: cfg.remind_emails, allow_skip: F('cSkip').checked, default_issue: F('cSkip').checked ? F('cDef').checked : true, updated_at: new Date().toISOString() };
+        print_title: F('cTitle').value.trim() || '一坨咖啡', remind_emails: cfg.remind_emails, advanced: F('cAdv').checked, allow_skip: F('cSkip').checked, default_issue: F('cDef').checked, updated_at: new Date().toISOString() };
       const { error } = await sb.from('einvoice_settings').update(patch).eq('id', 1);
       if (error) { F('cfgSave').disabled = false; return toast(error.message, 'error'); }
       for (const [id, v] of Object.entries(prodTax)) { const r = await sb.from('pos_products').update({ tax_type: v === '' ? null : Number(v) }).eq('id', Number(id)); if (r.error) return toast(r.error.message, 'error'); }
