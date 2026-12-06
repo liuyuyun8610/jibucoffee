@@ -1403,7 +1403,7 @@
   }
   let aiRecId = null;   // 目前 modal 顯示中的紀錄 id
   async function loadAIHistory(selectId) {
-    const { data } = await sb.from('ai_analyses').select('id,year,created_at').order('created_at', { ascending: false }).limit(100);
+    const { data } = await sb.from('ai_analyses').select('id,year,created_at').eq('kind', 'pnl').order('created_at', { ascending: false }).limit(100);
     const list = data || [];
     F('aiHistory').innerHTML = list.length
       ? list.map(r => `<option value="${r.id}">${new Date(r.created_at).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}・${r.year || '—'}年</option>`).join('')
