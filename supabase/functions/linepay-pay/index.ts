@@ -104,6 +104,8 @@ Deno.serve(async (req) => {
     if (b.action === 'refund') return await refund(admin, user.id, caller, b);
     const orderId = String(b.order_id || ''), key = String(b.one_time_key || '').replace(/\D/g, ''), client = String(b.client_uuid || '');
     const carrier = b.carrier ? String(b.carrier).toUpperCase() : null;
+    const buyerBan = /^[0-9]{8}$/.test(String(b.buyer_ban || '')) ? String(b.buyer_ban) : null;
+    const npoban = /^[0-9]{3,7}$/.test(String(b.npoban || '')) ? String(b.npoban) : null;
     if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f-]{36}$/i.test(client)) return json({ error: '參數不正確' }, 400);
     if (key.length < 12 || key.length > 20) return json({ error: '付款碼不對，請重新掃描客人的 LINE Pay 付款碼' }, 400);
 
@@ -141,7 +143,7 @@ Deno.serve(async (req) => {
 
     // 3) 記成已結帳
     const { data: done, error: se } = await admin.rpc('pos_linepay_settle', {
-      p_client: client, p_order: orderId, p_staff: user.id, p_txn: String(info.transactionId || ''), p_amount: amount, p_carrier: carrier,
+      p_client: client, p_order: orderId, p_staff: user.id, p_txn: String(info.transactionId || ''), p_amount: amount, p_carrier: carrier, p_buyer_ban: buyerBan, p_npoban: npoban,
     });
     if (se) return json({ error: `LINE Pay 已扣款，但記帳失敗：${se.message}。請截圖給老闆（交易 ${info.transactionId}）`, txn: String(info.transactionId || '') }, 500);
     return json({ ...done, txn: String(info.transactionId || '') });
