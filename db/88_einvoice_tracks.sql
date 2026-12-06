@@ -1,5 +1,5 @@
 -- 在 Supabase SQL Editor 執行（jibucoffee 專案 ntmvivvhdapbckljevck）
--- 字軌對照（2026-12-06）：過渡期 iCHEF（資通）和收銀（光貿）同時開發票，號碼範圍不能重疊。
+-- 字軌對照（2026-12-06）：過渡期 iCHEF（資廚）和收銀（光貿）同時開發票，號碼範圍不能重疊。
 --   老闆在後台「電子發票」頁填 iCHEF 那段字軌；頁面自動從光貿抓光貿那段，比對有沒有重疊。
 --   每張光貿開出的發票也會檢查：號碼落在 iCHEF 範圍內就標警告（pos_invoices.warn）。需先跑過 db/86。可重複執行。
 create table if not exists public.einvoice_track_others (
@@ -9,7 +9,7 @@ create table if not exists public.einvoice_track_others (
   code       text not null check (code ~ '^[A-Z]{2}$'),
   start_no   text not null check (start_no ~ '^[0-9]{8}$'),
   end_no     text not null check (end_no ~ '^[0-9]{8}$'),
-  who        text not null default 'iCHEF（資通）',
+  who        text not null default 'iCHEF（資廚）',
   note       text,
   created_at timestamptz not null default now(),
   check (end_no >= start_no)

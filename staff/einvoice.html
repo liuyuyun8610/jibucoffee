@@ -7,7 +7,7 @@
   <link rel="icon" href="../favicon.png" />
   <link rel="stylesheet" href="staff.css" />
   <style>
-    /* 電子發票・字軌對照（2026-12-06）：過渡期 iCHEF（資通）與收銀（光貿）同時開票，比對兩邊字軌有沒有重疊。db/88 */
+    /* 電子發票・字軌對照（2026-12-06）：過渡期 iCHEF（資廚）與收銀（光貿）同時開票，比對兩邊字軌有沒有重疊。db/88 */
     :root { --ink-faint: #7a736b; }
     .top-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
     .mode { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #f1ede9; color: #615C5A; }
@@ -29,6 +29,25 @@
     .x { border: 0; background: none; color: var(--ink-faint); cursor: pointer; font-size: 18px; padding: 0 6px; }
     .x:hover { color: var(--danger); }
     .warn-list p { margin: 0 0 6px; font-size: 14px; color: #8a2a22; }
+    .ev { display: grid; grid-template-columns: 200px 1fr; gap: 24px; align-items: start; }
+    .ev-nav { position: sticky; top: 80px; display: grid; gap: 2px; }
+    .ev-g { font-size: 12px; color: var(--ink-faint); margin: 14px 10px 4px; }
+    .ev-g:first-child { margin-top: 0; }
+    .ev-nav button { text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: #615C5A; font: 15px var(--f-sans); cursor: pointer; }
+    .ev-nav button:hover { background: var(--bg-soft); }
+    .ev-nav button.on { background: #f1ede9; color: #3b3029; font-weight: 500; }
+    .ev-main { min-width: 0; }
+    .ev-h { margin: 0 0 10px; font: 500 15px var(--f-sans); color: #3b3029; }
+    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 15px; }
+    .kv:first-of-type { border-top: 0; }
+    .kv span { color: var(--ink-faint); }
+    .kv b { font-weight: 500; color: #3b3029; }
+    .bk { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; }
+    .bk .t { font-size: 16px; color: #3b3029; }
+    .bk .s { font-size: 13px; color: var(--ink-faint); grid-column: 1 / -1; }
+    .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #f6e7cf; color: #7a5418; align-self: center; }
+    .pill.done { background: #f1ede9; color: #615C5A; }
+    @media (max-width: 860px) { .ev { grid-template-columns: 1fr; } .ev-nav { position: static; grid-auto-flow: column; overflow-x: auto; } .ev-g { display: none; } }
     @media (max-width: 860px) { .two { grid-template-columns: 1fr; } .add-row { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
@@ -38,7 +57,36 @@
     <div class="right"><a href="manage.html#journal" class="who">返回店務</a></div>
   </div>
 
-  <div class="wrap" id="app" style="opacity:0; max-width:1100px">
+  <div class="wrap ev" id="app" style="opacity:0; max-width:1240px">
+    <!-- 版面參考 iCHEF 後台「電子發票設定」：左邊分區、右邊內容 -->
+    <nav class="ev-nav" id="evNav">
+      <div class="ev-g">基本設定</div>
+      <button data-p="setup">發票開立設定</button>
+      <div class="ev-g">字軌設定</div>
+      <button class="on" data-p="match">字軌對照</button>
+      <button data-p="books">字軌管理</button>
+      <div class="ev-g">發票</div>
+      <button data-p="list">開立紀錄</button>
+    </nav>
+    <div class="ev-main">
+    <section class="ev-pane" id="pSetup" style="display:none">
+      <h2 class="card-h">發票開立設定</h2>
+      <div class="card"><h3 class="ev-h">啟用狀態</h3><div id="setupMode"></div></div>
+      <div class="card"><h3 class="ev-h">營業人</h3>
+        <div class="kv"><span>統一編號</span><b>95139454</b></div>
+        <div class="kv"><span>登記名稱</span><b>坨與他的朋友咖啡工作室</b></div>
+        <div class="kv"><span>稅別與稅率</span><b>應稅（TX）5%，所有商品都一樣</b></div></div>
+      <div class="card"><h3 class="ev-h">加值中心</h3>
+        <div class="kv"><span>收銀 App</span><b>光貿 Amego</b></div>
+        <div class="kv"><span>iCHEF</span><b>資廚（iCHEF 自家）</b></div>
+        <p class="faint" style="margin:10px 0 0; font-size:13px">過渡期兩邊同時開，字軌要分開，請看「字軌對照」。</p></div>
+      <div class="card"><h3 class="ev-h">收銀開立方式</h3>
+        <div class="kv"><span>開立時機</span><b>結帳完成後自動開立</b></div>
+        <div class="kv"><span>證明聯</span><b>紙本、打統編 → 自動印；存載具、捐贈 → 不印</b></div>
+        <div class="kv"><span>作廢</span><b>作廢單、LINE Pay 退款時自動作廢</b></div>
+        <div class="kv"><span>開立失敗</span><b>收銀「今日訂單」按「補開發票」</b></div></div>
+    </section>
+    <section class="ev-pane" id="pMatch">
     <div class="top-row">
       <h2 class="card-h" style="margin:0">字軌對照</h2>
       <select class="input" id="per" style="width:auto"></select>
@@ -57,7 +105,7 @@
         <div id="amego"></div>
       </div>
       <div class="card" style="margin:0">
-        <h3 class="card-h" style="margin-bottom:4px">iCHEF（資通）</h3>
+        <h3 class="card-h" style="margin-bottom:4px">iCHEF（資廚）</h3>
         <p class="faint" style="margin:0 0 10px; font-size:13px">字軌英文兩碼＋起訖號 8 碼，例：AE、30000000、30000399</p>
         <div id="others"></div>
         <div class="add-row">
@@ -72,6 +120,17 @@
     <div class="card" id="warnCard" style="display:none; margin-top:16px">
       <h3 class="card-h" style="margin-bottom:8px">開出來的發票有問題</h3>
       <div class="warn-list" id="warnList"></div>
+    </div>
+    </section>
+    <section class="ev-pane" id="pBooks" style="display:none">
+      <h2 class="card-h">字軌管理（收銀 App／光貿）</h2>
+      <p class="faint" style="margin:0 0 12px">每期分給光貿的字軌、用到第幾號、還剩幾本。期別結束後 10 天內，沒用完的空白字軌要上傳財政部（在光貿後台處理；iCHEF 那段由 iCHEF 處理）。</p>
+      <div id="books"><p class="faint">讀取中…</p></div>
+    </section>
+    <section class="ev-pane" id="pList" style="display:none">
+      <div class="top-row"><h2 class="card-h" style="margin:0">開立紀錄</h2><input class="input" id="lq" placeholder="搜尋發票號碼" style="width:220px" /></div>
+      <div class="card" style="margin:0"><div id="list"></div></div>
+    </section>
     </div>
   </div>
 
@@ -165,6 +224,62 @@
       const { error } = await sb.from('einvoice_track_others').delete().eq('id', b.dataset.del);
       if (error) return toast(error.message, 'error'); load();
     });
+
+    // ── 分頁 ──
+    const PANES = { setup: 'pSetup', match: 'pMatch', books: 'pBooks', list: 'pList' };
+    let booksLoaded = false;
+    F('evNav').addEventListener('click', e => {
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      [...F('evNav').querySelectorAll('button')].forEach(x => x.classList.toggle('on', x === b));
+      Object.entries(PANES).forEach(([k, id]) => F(id).style.display = k === b.dataset.p ? '' : 'none');
+      if (b.dataset.p === 'books' && !booksLoaded) { booksLoaded = true; loadBooks(); }
+      if (b.dataset.p === 'list') loadList();
+      if (b.dataset.p === 'setup') F('setupMode').innerHTML = F('mode').classList.contains('real')
+        ? `<div class="kv"><span>狀態</span><b>正式開立中（${esc(F('mode').textContent)}）</b></div>`
+        : `<div class="kv"><span>狀態</span><b>測試模式：開的是光貿測試公司的發票，不是真的發票</b></div><p class="faint" style="margin:10px 0 0; font-size:13px">光貿開通後，把統編和光貿給的 App Key 設定進系統（請 Claude 幫忙），就會改成正式開立。</p>`;
+    });
+
+    // ── 字軌管理：最近 6 期 ──
+    async function loadBooks() {
+      const list = []; let y = cy, p = cp;
+      for (let k = 0; k < 6; k++) { list.push({ y, p }); p--; if (p < 0) { p = 5; y--; } }
+      const rs = await Promise.all(list.map(o => sb.functions.invoke('einvoice', { body: { action: 'tracks', year: o.y, period: o.p } })));
+      const err = rs.find(r => r.error);
+      F('books').innerHTML = list.map((o, i) => {
+        const r = rs[i]; if (r.error) return '';
+        const mine = flat(r.data.data).filter(n => n.layer === 2), inUse = flat(r.data.data).filter(n => n.layer === 3);
+        const label = `${o.y} 年 ${PN[o.p]}`, isCur = o.y === cy && o.p === cp;
+        if (!mine.length) return `<div class="bk"><span class="t">${label}${isCur ? '（目前期別）' : ''}</span><span class="pill done">沒有字軌</span></div>`;
+        return mine.map(m => {
+          const u = inUse.find(x => x.code === m.code && x.start === m.start);
+          const total = m.total_booklet || Math.round((Number(m.end) - Number(m.start) + 1) / 50);
+          const used = u && u.now ? Math.floor((Number(u.now) - Number(m.start)) / 50) + 1 : 0, left = Math.max(0, total - used);
+          return `<div class="bk"><span class="t">${label} ${esc(m.code)}${esc(m.start)} ～ ${esc(m.end)}</span><span class="pill ${left ? '' : 'done'}">${left ? `未使用 ${left} 本` : '用完'}</span>
+            <span class="s">共 ${total} 本／${total * 50} 號${u && u.now ? `・目前用到 ${esc(u.now)}` : ''}${isCur ? '・目前期別' : ''}</span></div>`;
+        }).join('');
+      }).join('') || `<p class="faint">${err ? '光貿查不到字軌（可能還沒開通）' : '最近 6 期都沒有字軌'}</p>`;
+    }
+
+    // ── 開立紀錄 ──
+    let listRows = [];
+    async function loadList() {
+      const { data, error } = await sb.from('pos_invoices').select('*, pos_orders(ticket_no, business_date)').order('created_at', { ascending: false }).limit(300);
+      if (error) { F('list').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      listRows = data || []; drawList();
+    }
+    function drawList() {
+      const q = F('lq').value.trim().toUpperCase().replace('-', '');
+      const rows = listRows.filter(r => !q || (r.invoice_number || '').includes(q));
+      const ST = { issued: '已開立', void: '已作廢', error: '開立失敗' };
+      F('list').innerHTML = rows.length ? `<table class="tk"><tr><th>時間</th><th>發票號碼</th><th>單號</th><th>金額</th><th>方式</th><th>狀態</th></tr>${rows.map(r => {
+          const how = r.carrier ? '載具' : r.npoban ? '捐贈' : r.buyer_ban ? `統編 ${esc(r.buyer_ban)}` : '紙本';
+          return `<tr class="${r.warn || r.status === 'error' ? 'hit' : ''}"><td>${new Date(r.created_at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</td>
+            <td>${r.invoice_number ? esc(r.invoice_number.slice(0, 2) + '-' + r.invoice_number.slice(2)) : '—'}${r.is_test ? ' <span class="lvl">測試</span>' : ''}</td>
+            <td>${r.pos_orders ? r.pos_orders.ticket_no + ' 號' : ''}</td><td>$${r.amount ?? ''}</td><td>${how}</td>
+            <td>${ST[r.status] || r.status}${r.error ? `<div class="lvl">${esc(r.error)}</div>` : ''}${r.warn ? `<div class="lvl">${esc(r.warn)}</div>` : ''}</td></tr>`; }).join('')}</table>`
+        : '<p class="faint">還沒有開立紀錄。</p>';
+    }
+    F('lq').addEventListener('input', drawList);
 
     await load();
     F('app').style.opacity = 1;
