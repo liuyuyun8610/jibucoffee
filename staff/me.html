@@ -73,19 +73,6 @@
         <p class="faint mt8" id="clk-hint"></p>
       </div>
 
-      <!-- 收銀 iPad 打卡密碼（db/82）：在店裡也可以用收銀 iPad 打卡 -->
-      <div class="card hidden" id="pinCard">
-        <div class="row-between"><div><h2 class="card-h" style="margin:0">iPad 打卡密碼</h2><div class="faint" id="pinState" style="font-size:13px; margin-top:2px"></div></div>
-          <button class="btn btn-ghost btn-sm" id="pinOpen">設定</button></div>
-        <div class="hidden" id="pinForm" style="margin-top:12px">
-          <p class="faint" style="margin:0 0 8px">在店裡可以用收銀 iPad 點你的名字、輸入這 4 位數打卡。手機打卡照常可以用。</p>
-          <div class="flex" style="gap:8px">
-            <input class="input" id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="4 位數字" autocomplete="new-password" style="flex:1; letter-spacing:.4em; font-size:20px" />
-            <button class="btn btn-primary" id="pinSave">儲存</button>
-          </div>
-        </div>
-      </div>
-
       <div class="sec-title">今日待辦</div>
       <div id="todoList"></div>
     </section>
@@ -311,19 +298,6 @@
       F('who').textContent = me.name;
       if (me.role === 'owner') F('toAdmin').classList.remove('hidden');
       F('hello').textContent = `嗨，${me.name}`;
-      if (me.role !== 'owner') {   // iPad 打卡密碼
-        F('pinCard').classList.remove('hidden');
-        const showPin = async () => { const { data } = await sb.rpc('my_punch_pin_set'); F('pinState').textContent = data ? '已設定' : '還沒設定'; F('pinOpen').textContent = data ? '更改' : '設定'; };
-        showPin();
-        F('pinOpen').onclick = () => { F('pinForm').classList.toggle('hidden'); F('pinIn').value = ''; F('pinIn').focus(); };
-        F('pinSave').onclick = async () => {
-          const v = F('pinIn').value.trim();
-          if (!/^\d{4}$/.test(v)) return toast('打卡密碼要 4 位數字', 'error');
-          const { error } = await sb.rpc('set_my_punch_pin', { p_pin: v });
-          if (error) return toast(error.message, 'error');
-          toast('已設定 iPad 打卡密碼'); F('pinForm').classList.add('hidden'); showPin();
-        };
-      }
       F('email').value = me.email || auth.user.email || '';
       PROFILE_FIELDS.forEach(k => { if (F(k)) F(k).value = me[k] || ''; });
       renderProfileView();
