@@ -1,5 +1,6 @@
 // 一坨咖啡 — 電子發票（光貿 Amego，2026-12-06）
 // 收銀結帳後呼叫：action=issue 開立（同一張單只會開一次）、action=void 作廢（作廢單／LINE Pay 退款時）。
+// action=tracks（只限老闆）：查光貿的字軌（財政部配給／給光貿／使用中），後台「電子發票」字軌對照頁用（db/88）。
 // 部署：supabase functions deploy einvoice --project-ref ntmvivvhdapbckljevck
 // secrets（使用者自己設定，不寫進 repo）：AMEGO_TAX_ID（店家統編）、AMEGO_APP_KEY（光貿給的 App Key）
 //   沒設定時自動用光貿公開的「測試公司」開（不是真的發票，is_test=true），方便先測整套流程。
@@ -40,6 +41,14 @@ Deno.serve(async (req) => {
     if (!caller || caller.is_active === false || !caller.can_pos) return json({ error: '這個帳號沒有收銀權限' }, 403);
 
     const b = await req.json(), orderId = String(b.order_id || '');
+    if (b.action === 'tracks') {
+      if (caller.role !== 'owner') return json({ error: '只有老闆可以看' }, 403);
+      const y = Number(b.year), p = Number(b.period);
+      if (!(y >= 2020 && y <= 2100) || !(p >= 0 && p <= 5)) return json({ error: '年份或期別不對' }, 400);
+      const r = await amego('/json/track_all', { Year: y, Period: p });
+      if (r?.code !== 0) return json({ error: `光貿查詢失敗：${r?.msg || r?.code}` }, 400);
+      return json({ data: r.data || [], is_test: creds().test, seller_ban: creds().ban });
+    }
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: '參數不正確' }, 400);
     const c = creds();
     const { data: inv } = await admin.from('pos_invoices').select('*').eq('order_id', orderId).maybeSingle();
@@ -91,6 +100,12 @@ Deno.serve(async (req) => {
     const row = { ...base, status: 'issued', error: null, invoice_number: r.invoice_number,
       invoice_time: r.invoice_time ? new Date(r.invoice_time * 1000).toISOString() : new Date().toISOString(),
       random_number: r.random_number, barcode: r.barcode || null, qrcode_left: r.qrcode_left ?? null, qrcode_right: r.qrcode_right ?? null };
+    // 字軌對照：號碼落在 iCHEF（或其他系統）那段 → 標警告，收銀會跳紅字
+    const no = String(r.invoice_number || ''), code = no.slice(0, 2), num = no.slice(2);
+    const td = new Date(Date.now() + 8 * 3600e3), yy = td.getUTCFullYear(), pp = Math.floor(td.getUTCMonth() / 2);
+    const { data: others } = await admin.from('einvoice_track_others').select('code,start_no,end_no,who').eq('year', yy).eq('period', pp).eq('code', code);
+    const hit = (others || []).find((t: any) => num >= t.start_no && num <= t.end_no);
+    (row as any).warn = hit ? `發票號碼 ${no} 落在 ${hit.who} 的字軌範圍（${hit.code}${hit.start_no}–${hit.end_no}），可能重號！請立刻檢查字軌設定` : null;
     await admin.from('pos_invoices').upsert(row);
     return json({ ...row, dup: false });
   } catch (e) {

@@ -25,7 +25,7 @@
     people: [['sub', 'hr', '員工資料'], ['sub', 'payroll', '薪資'], ['sub', 'attend', '出勤'], ['sub', 'shifts', '班表'], ['sub', 'reviews', '打卡審核'], ['sub', 'announce', '公告']],
     finance: [['fsub', 'ledger', '帳本'], ['fsub', 'handover', '大交班'], ['fsub', 'reports', '財務報表'], ['pane', 'pnl', '損益預測'], ['fsub', 'finset', '財務設定'], ['link', 'sales.html', '營業報表', 'pos']],
     stock: [['pane', 'inventory', '叫貨管理'], ['link', 'stock.html', '庫存量', 'pos']],
-    store: [['pane', 'journal', '工作日誌'], ['pane', 'maintenance', '維運紀錄'], ['pane', 'insights', '智慧分析'], ['link', 'recipes.html', '菜單'], ['link', 'pos-admin.html', '收銀設定', 'pos'], ['link', 'tables.html', '桌位管理', 'pos'], ['link', 'customers.html', '客人資料', 'pos']],
+    store: [['pane', 'journal', '工作日誌'], ['pane', 'maintenance', '維運紀錄'], ['pane', 'insights', '智慧分析'], ['link', 'recipes.html', '菜單'], ['link', 'pos-admin.html', '收銀設定', 'pos'], ['link', 'tables.html', '桌位管理', 'pos'], ['link', 'customers.html', '客人資料', 'pos'], ['link', 'einvoice.html', '電子發票']],
   };
   const GROUP_OF = { people: 'people', finance: 'finance', pnl: 'finance', inventory: 'stock', journal: 'store', maintenance: 'store', insights: 'store' };
   let navGroup = null, revCount = 0;

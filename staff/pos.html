@@ -1086,7 +1086,8 @@
       if (error) { if (onDoneScreen) F('doneInv').innerHTML = `<span style="color:var(--danger)">${esc(error)}</span><br><span class="faint">可以到「今日訂單」按「補開發票」</span>`; else toast(error, 'error'); return null; }
       const how = data.carrier ? `存載具 ${data.carrier}` : data.npoban ? `捐贈 ${data.npoban}` : data.buyer_ban ? `統編 ${data.buyer_ban}` : '紙本';
       if (onDoneScreen) F('doneInv').textContent = `發票 ${invNo(data.invoice_number)}・${how}${data.is_test ? '（測試）' : ''}`;
-      if (!data.dup && !data.carrier && !data.npoban) printInvoice(data);   // 紙本（含打統編）才印證明聯
+      if (!data.dup && !data.carrier && !data.npoban) printInvoice(data);
+      if (data.warn) toast(data.warn, 'error');   // 紙本（含打統編）才印證明聯
       return data;
     }
     async function printInvoice(inv, reprint) {

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>電子發票 · 一坨咖啡</title>
+  <link rel="icon" href="../favicon.png" />
+  <link rel="stylesheet" href="staff.css" />
+  <style>
+    /* 電子發票・字軌對照（2026-12-06）：過渡期 iCHEF（資通）與收銀（光貿）同時開票，比對兩邊字軌有沒有重疊。db/88 */
+    :root { --ink-faint: #7a736b; }
+    .top-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .mode { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #f1ede9; color: #615C5A; }
+    .mode.real { background: #e6efe3; color: #3d6b42; }
+    .verdict { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: 14px; margin-bottom: 16px; font-size: 15px; line-height: 1.6; }
+    .verdict svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-top: 1px; }
+    .verdict.ok { background: #eef5ec; color: #2f5a34; }
+    .verdict.bad { background: #fbeceb; color: #8a2a22; }
+    .verdict.wait { background: #f6f1ea; color: #615C5A; }
+    .verdict b { display: block; font-size: 17px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    table.tk { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    table.tk th { text-align: left; font-weight: 500; color: var(--ink-faint); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    table.tk td { padding: 9px 8px; border-bottom: 1px solid var(--line-soft); }
+    table.tk tr.hit td { background: #fbeceb; color: #8a2a22; }
+    .lvl { font-size: 12px; color: var(--ink-faint); }
+    .add-row { display: grid; grid-template-columns: 80px 1fr 1fr auto; gap: 8px; margin-top: 12px; }
+    .add-row .input { font-variant-numeric: tabular-nums; }
+    .x { border: 0; background: none; color: var(--ink-faint); cursor: pointer; font-size: 18px; padding: 0 6px; }
+    .x:hover { color: var(--danger); }
+    .warn-list p { margin: 0 0 6px; font-size: 14px; color: #8a2a22; }
+    @media (max-width: 860px) { .two { grid-template-columns: 1fr; } .add-row { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">一坨咖啡 <small>電子發票</small></div>
+    <div class="right"><a href="manage.html#journal" class="who">返回店務</a></div>
+  </div>
+
+  <div class="wrap" id="app" style="opacity:0; max-width:1100px">
+    <div class="top-row">
+      <h2 class="card-h" style="margin:0">字軌對照</h2>
+      <select class="input" id="per" style="width:auto"></select>
+      <span class="mode" id="mode"></span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm" id="reload">重新比對</button>
+    </div>
+    <p class="faint" style="margin:0 0 14px">過渡期 iCHEF 和收銀 App 會同時開發票，兩邊的發票號碼範圍不能重疊，不然會開出重號發票。光貿那段自動抓；iCHEF 那段請照 iCHEF 後台或財政部平台的配號填進來。每兩個月換一期，每期都要填。</p>
+
+    <div class="verdict wait" id="verdict"></div>
+
+    <div class="two">
+      <div class="card" style="margin:0">
+        <h3 class="card-h" style="margin-bottom:4px">收銀 App（光貿）</h3>
+        <p class="faint" style="margin:0 0 10px; font-size:13px">從光貿自動抓：財政部配給、分給光貿、目前用到哪一號</p>
+        <div id="amego"></div>
+      </div>
+      <div class="card" style="margin:0">
+        <h3 class="card-h" style="margin-bottom:4px">iCHEF（資通）</h3>
+        <p class="faint" style="margin:0 0 10px; font-size:13px">字軌英文兩碼＋起訖號 8 碼，例：AE、30000000、30000399</p>
+        <div id="others"></div>
+        <div class="add-row">
+          <input class="input" id="oCode" maxlength="2" placeholder="AE" autocapitalize="characters" style="text-transform:uppercase" />
+          <input class="input" id="oStart" maxlength="8" inputmode="numeric" placeholder="起號 8 碼" />
+          <input class="input" id="oEnd" maxlength="8" inputmode="numeric" placeholder="訖號 8 碼" />
+          <button class="btn btn-primary" id="oAdd">新增</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="warnCard" style="display:none; margin-top:16px">
+      <h3 class="card-h" style="margin-bottom:8px">開出來的發票有問題</h3>
+      <div class="warn-list" id="warnList"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
+  <script src="staff.js"></script>
+  <script>
+  (async () => {
+    const { sb, toast, escapeHtml: esc } = JB;
+    const auth = await JB.requireAuth(); if (!auth) return;
+    if (auth.staff.role !== 'owner') { location.replace('me.html'); return; }
+    const F = id => document.getElementById(id);
+    const PN = ['1–2 月', '3–4 月', '5–6 月', '7–8 月', '9–10 月', '11–12 月'];
+    const IC_OK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>';
+    const IC_BAD = '<svg viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>';
+    const IC_WAIT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>';
+
+    // 期別選單：這期、下期、上期
+    const now = new Date(Date.now() + 8 * 3600e3), cy = now.getUTCFullYear(), cp = Math.floor(now.getUTCMonth() / 2);
+    const opts = [-1, 0, 1].map(d => { let y = cy, p = cp + d; if (p < 0) { p = 5; y--; } if (p > 5) { p = 0; y++; } return { y, p }; });
+    F('per').innerHTML = opts.map(o => `<option value="${o.y}-${o.p}" ${o.y === cy && o.p === cp ? 'selected' : ''}>${o.y - 1911} 年 ${PN[o.p]}</option>`).join('');
+    const cur = () => { const [y, p] = F('per').value.split('-').map(Number); return { y, p }; };
+
+    let amego = [], others = [];
+    const flat = (nodes, out = []) => { (nodes || []).forEach(n => { out.push(n); flat(n.data, out); }); return out; };
+    const overlap = (a, b) => a.code === b.code && !(a.end < b.start || b.end < a.start);
+    const okBook = (s, e) => /(00|50)$/.test(s) && /(49|99)$/.test(e);
+
+    async function load() {
+      const { y, p } = cur();
+      F('verdict').className = 'verdict wait'; F('verdict').innerHTML = IC_WAIT + '<div><b>比對中…</b></div>';
+      const [{ data: t, error: te }, { data: o, error: oe }, { data: w }] = await Promise.all([
+        sb.functions.invoke('einvoice', { body: { action: 'tracks', year: y, period: p } }),
+        sb.from('einvoice_track_others').select('*').eq('year', y).eq('period', p).order('code').order('start_no'),
+        sb.from('pos_invoices').select('invoice_number,warn,created_at').not('warn', 'is', null).order('created_at', { ascending: false }).limit(20),
+      ]);
+      if (oe) return toast(oe.message, 'error');
+      others = o || [];
+      let err = null;
+      if (te) { err = te.message; try { err = (await te.context.json()).error || err; } catch (_) {} }
+      amego = te ? [] : flat(t.data);
+      F('mode').textContent = te ? '光貿查不到' : t.is_test ? `測試模式（光貿測試公司 ${t.seller_ban}）` : `正式（統編 ${t.seller_ban}）`;
+      F('mode').classList.toggle('real', !te && !t.is_test);
+      draw(err);
+      F('warnCard').style.display = (w || []).length ? '' : 'none';
+      F('warnList').innerHTML = (w || []).map(x => `<p>${new Date(x.created_at).toLocaleString('zh-TW', { hour12: false })}・${esc(x.warn)}</p>`).join('');
+    }
+
+    function draw(err) {
+      const mine = amego.filter(n => n.layer === 2).map(n => ({ code: n.code, start: n.start, end: n.end }));
+      const mof = amego.filter(n => n.layer === 1);
+      const lv = { 1: '財政部配給', 2: '分給光貿', 3: '使用中' };
+      F('amego').innerHTML = err ? `<p style="color:var(--danger)">${esc(err)}</p>`
+        : amego.length ? `<table class="tk"><tr><th>層級</th><th>字軌</th><th>起號</th><th>訖號</th><th>用到</th></tr>${amego.map(n => {
+            const hit = n.layer === 2 && others.some(o => overlap({ code: n.code, start: n.start, end: n.end }, { code: o.code, start: o.start_no, end: o.end_no }));
+            return `<tr class="${hit ? 'hit' : ''}"><td class="lvl">${lv[n.layer] || ''}</td><td>${esc(n.code)}</td><td>${esc(n.start)}</td><td>${esc(n.end)}</td><td>${esc(n.now || '—')}</td></tr>`; }).join('')}</table>`
+        : '<p class="faint">這一期光貿還沒有字軌。到光貿後台「發票字軌列表」匯入分給光貿的那段。</p>';
+      F('others').innerHTML = others.length ? `<table class="tk"><tr><th>字軌</th><th>起號</th><th>訖號</th><th></th></tr>${others.map(o => {
+          const hit = mine.some(m => overlap(m, { code: o.code, start: o.start_no, end: o.end_no }));
+          return `<tr class="${hit ? 'hit' : ''}"><td>${esc(o.code)}</td><td>${esc(o.start_no)}</td><td>${esc(o.end_no)}</td><td style="text-align:right"><button class="x" data-del="${o.id}" aria-label="刪除">×</button></td></tr>`; }).join('')}</table>`
+        : '<p class="faint">還沒填這一期 iCHEF 的字軌。</p>';
+
+      // 結論
+      const hits = [];
+      mine.forEach(m => others.forEach(o => { if (overlap(m, { code: o.code, start: o.start_no, end: o.end_no })) hits.push(`${m.code} 光貿 ${m.start}–${m.end} 和 iCHEF ${o.start_no}–${o.end_no} 重疊`); }));
+      const notes = [];
+      others.forEach(o => { if (!okBook(o.start_no, o.end_no)) notes.push(`iCHEF ${o.code}${o.start_no}–${o.end_no} 不是整本（起號尾數要 00／50，訖號尾數要 49／99），請再核對`); });
+      others.forEach(o => { if (mof.length && !mof.some(f => f.code === o.code && o.start_no >= f.start && o.end_no <= f.end)) notes.push(`iCHEF ${o.code}${o.start_no}–${o.end_no} 不在財政部配給的範圍內，請再核對`); });
+      const v = F('verdict');
+      if (err) { v.className = 'verdict wait'; v.innerHTML = IC_WAIT + `<div><b>還不能比對</b>${esc(err)}</div>`; }
+      else if (hits.length) { v.className = 'verdict bad'; v.innerHTML = IC_BAD + `<div><b>有重疊，會開出重號發票！</b>${hits.map(esc).join('<br>')}<br>請先停用收銀 App 開發票，到財政部平台重新分配字軌。</div>`; }
+      else if (!mine.length || !others.length) { v.className = 'verdict wait'; v.innerHTML = IC_WAIT + `<div><b>資料還不完整</b>${!mine.length ? '光貿這期還沒有字軌。' : ''}${!others.length ? '還沒填 iCHEF 這期的字軌。' : ''}兩邊都有才能比對。</div>`; }
+      else if (notes.length) { v.className = 'verdict bad'; v.innerHTML = IC_BAD + `<div><b>沒有重疊，但有地方要核對</b>${notes.map(esc).join('<br>')}</div>`; }
+      else { v.className = 'verdict ok'; v.innerHTML = IC_OK + `<div><b>沒有重疊</b>光貿 ${mine.map(m => `${m.code}${m.start}–${m.end}`).join('、')}；iCHEF ${others.map(o => `${o.code}${o.start_no}–${o.end_no}`).join('、')}</div>`; }
+    }
+
+    F('per').addEventListener('change', load);
+    F('reload').onclick = load;
+    F('oAdd').onclick = async () => {
+      const code = F('oCode').value.trim().toUpperCase(), s = F('oStart').value.trim(), e = F('oEnd').value.trim();
+      if (!/^[A-Z]{2}$/.test(code)) return toast('字軌是英文兩碼，例：AE', 'error');
+      if (!/^\d{8}$/.test(s) || !/^\d{8}$/.test(e)) return toast('起號、訖號都要 8 位數字', 'error');
+      if (e < s) return toast('訖號要比起號大', 'error');
+      const { y, p } = cur();
+      const { error } = await sb.from('einvoice_track_others').insert({ year: y, period: p, code, start_no: s, end_no: e });
+      if (error) return toast(error.message, 'error');
+      F('oCode').value = F('oStart').value = F('oEnd').value = ''; toast('已新增'); load();
+    };
+    F('others').addEventListener('click', async e => {
+      const b = e.target.closest('[data-del]'); if (!b || !confirm('刪除這段 iCHEF 字軌？')) return;
+      const { error } = await sb.from('einvoice_track_others').delete().eq('id', b.dataset.del);
+      if (error) return toast(error.message, 'error'); load();
+    });
+
+    await load();
+    F('app').style.opacity = 1;
+  })();
+  </script>
+</body>
+</html>
