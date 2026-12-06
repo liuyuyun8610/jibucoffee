@@ -1,5 +1,6 @@
 // 一坨咖啡 — 收銀 LINE Pay 掃碼收款（2026-12-06）
 // 收銀 App 掃客人 LINE Pay「付款碼」(oneTimeKey) → 這裡呼叫 LINE Pay Offline API v4 扣款 → 成功才記成已結帳。
+// action=refund（2026-12-06）：老闆對 LINE Pay 收的單全額退款 → 成功才作廢（db/69）。
 // 部署：supabase functions deploy linepay-pay --project-ref ntmvivvhdapbckljevck
 // 需要的 secrets（使用者自己設定，不寫進 repo）：
 //   LINEPAY_CHANNEL_ID、LINEPAY_CHANNEL_SECRET（LINE Pay 商家後台 → 管理付款連結 → 線下 API 的 Channel）
@@ -26,6 +27,9 @@ const LP_MSG: Record<string, string> = {
   '1124': '金額有問題',
   '1141': '客人 LINE Pay 餘額或卡片無法付款',
   '1999': 'LINE Pay 暫時無法處理，請再試一次',
+  '1164': '退款金額超過原付款金額',
+  '1165': '這筆已經退過款了',
+  '1179': '這筆交易狀態不能退款',
 };
 
 async function sign(secret: string, msg: string) {
@@ -54,6 +58,36 @@ async function lpCall(method: 'GET' | 'POST', path: string, body: unknown, timeo
   } finally { clearTimeout(t); }
 }
 
+// 全額退款：只限老闆；單要是 LINE Pay 掃碼收的、還沒退過
+async function refund(admin: any, uid: string, caller: any, b: any) {
+  if (caller.role !== 'owner') return json({ error: '只有老闆可以退款' }, 403);
+  const orderId = String(b.order_id || ''), reason = String(b.reason || '').trim().slice(0, 100);
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: '參數不正確' }, 400);
+  if (!reason) return json({ error: '請填退款原因' }, 400);
+  const { data: o } = await admin.from('pos_orders').select('id,status,pay_method,total,linepay_order_id,linepay_txn,linepay_refund_txn').eq('id', orderId).maybeSingle();
+  if (!o) return json({ error: '找不到這張單' }, 404);
+  if (o.linepay_refund_txn) return json({ error: '這張單已經退過款了' }, 400);
+  if (o.status !== 'paid' || o.pay_method !== 'linepay' || !o.linepay_order_id || !o.linepay_txn) return json({ error: '這張不是 LINE Pay 掃碼收款的單，不能從這裡退' }, 400);
+  const path = `/v4/payments/orders/${encodeURIComponent(o.linepay_order_id)}/refund`;
+  let res: any = null;
+  try { res = await lpCall('POST', path, {}, 25000); } catch (_) { /* 逾時：查狀態 */ }
+  if (!res || res.returnCode === '1165') {
+    // 不確定或已退過：查一次訂單狀態，確定已退款才作廢
+    const chk = await lpCall('GET', `/v4/payments/orders/${encodeURIComponent(o.linepay_order_id)}/check`, null, 25000).catch(() => null);
+    const st = chk?.info?.status;
+    if (chk?.returnCode === '0000' && (st === 'REFUND' || st === 'CANCEL')) res = { returnCode: '0000', info: { refundTransactionId: 'checked-' + st } };
+    else if (!res) return json({ error: 'LINE Pay 沒有回應，不確定有沒有退成功。請稍後再按一次退款（不會重複退）' }, 504);
+  }
+  if (res.returnCode !== '0000') {
+    const c = String(res.returnCode || '');
+    return json({ error: LP_MSG[c] || `LINE Pay 退款失敗（${c} ${res.returnMessage || ''}）`, code: c }, 400);
+  }
+  const txn = String(res.info?.refundTransactionId || '');
+  const { data: done, error } = await admin.rpc('pos_linepay_refunded', { p_order: orderId, p_staff: uid, p_refund_txn: txn, p_reason: reason });
+  if (error) return json({ error: `LINE Pay 已退款，但作廢失敗：${error.message}（退款交易 ${txn}）` }, 500);
+  return json({ ...done, refund_txn: txn });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -63,10 +97,11 @@ Deno.serve(async (req) => {
     if (!token) return json({ error: '未授權' }, 401);
     const { data: { user } } = await admin.auth.getUser(token);
     if (!user) return json({ error: '未授權' }, 401);
-    const { data: caller } = await admin.from('staff').select('is_active,can_pos').eq('id', user.id).maybeSingle();
+    const { data: caller } = await admin.from('staff').select('is_active,can_pos,role').eq('id', user.id).maybeSingle();
     if (!caller || caller.is_active === false || !caller.can_pos) return json({ error: '這個帳號沒有收銀權限' }, 403);
 
     const b = await req.json();
+    if (b.action === 'refund') return await refund(admin, user.id, caller, b);
     const orderId = String(b.order_id || ''), key = String(b.one_time_key || '').replace(/\D/g, ''), client = String(b.client_uuid || '');
     const carrier = b.carrier ? String(b.carrier).toUpperCase() : null;
     if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f-]{36}$/i.test(client)) return json({ error: '參數不正確' }, 400);
