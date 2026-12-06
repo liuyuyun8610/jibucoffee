@@ -39,6 +39,35 @@
     .split-sum .k { display: block; font-size: 12px; color: var(--ink-faint); }
     .split-sum b { font: 700 22px var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; }
     .det-empty { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: #f6f1ea; color: #615C5A; font-size: 14px; }
+    .pu-wrap { max-width: 980px; margin: 0 auto; padding: 28px 24px; }
+    .pu-clock { text-align: center; margin-bottom: 10px; }
+    .pu-clock .t { font: 700 56px/1 var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; letter-spacing: .01em; }
+    .pu-clock .d { font-size: 15px; color: var(--ink-faint); margin-top: 6px; }
+    .pu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+    .pu-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 108px; padding: 16px 18px; border: 0; border-radius: 16px; background: #fff; text-align: left; cursor: pointer;
+      font-family: var(--f-sans); box-shadow: 0 1px 2px rgba(92,72,48,.08), 0 4px 14px rgba(92,72,48,.08); transition: transform .12s ease-out, box-shadow .12s; }
+    .pu-card:active { transform: scale(.98); box-shadow: 0 1px 2px rgba(92,72,48,.12); }
+    .pu-card .nm { font-size: 22px; font-weight: 700; color: #3b3029; }
+    .pu-card .sh { font-size: 13px; color: #615C5A; font-variant-numeric: tabular-nums; }
+    .pu-card .st { font-size: 14px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+    .pu-card .go { margin-top: auto; font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #f1ede9; color: #615C5A; }
+    .pu-card.on { background: linear-gradient(#fff, #fbf7f1); }
+    .pu-card.on .st { color: #4f7a52; }
+    .pu-card.on .go { background: #C7C0BB; color: #3b3029; }
+    .pu-card.done { opacity: .6; }
+    .pu-modal { max-width: 340px; }
+    .ts-who { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ts-who button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font: 16px var(--f-sans); cursor: pointer; }
+    .ts-who button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
+    .pu-big { text-align: center; font: 700 44px/1 var(--f-sans); font-variant-numeric: tabular-nums; color: #3b3029; margin: 18px 0 6px; }
+    .pu-dots { display: flex; justify-content: center; gap: 16px; margin: 22px 0 6px; }
+    .pu-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #a8916f; }
+    .pu-dots i.on { background: #5c4830; border-color: #5c4830; }
+    .pu-err { min-height: 20px; text-align: center; font-size: 14px; color: var(--danger); margin-bottom: 8px; }
+    .pu-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .pu-pad button { height: 64px; border: 0; border-radius: 14px; background: #f6f1ea; color: #3b3029; font: 600 24px var(--f-sans); cursor: pointer; }
+    .pu-pad button:active { background: #e9e1d6; }
+    .pu-pad button.fn { font-size: 15px; font-weight: 500; color: #615C5A; background: transparent; }
     .rs-chips { display: flex; gap: 8px; margin-bottom: 10px; }
     .rs-chips button { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #615C5A; font-family: var(--f-sans); font-size: 15px; cursor: pointer; }
     .rs-chips button.on { background: #C7C0BB; border-color: #C7C0BB; color: #3b3029; font-weight: 500; }
@@ -249,6 +278,7 @@
     <button class="sb" data-v="open"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11v15l-1.9-1.2-1.9 1.2-1.7-1.2-1.7 1.2-1.9-1.2-1.9 1.2z"/><path d="M9.5 9h5M9.5 12.5h5M9.5 16h2.5"/></svg><span>未結帳</span><i class="badge-n hidden" id="openN"></i></button>
     <button class="sb" data-v="wait"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.8" r="2.8"/><path d="M4.5 19c.5-3 2.2-4.6 4.5-4.6s4 1.6 4.5 4.6"/><circle cx="16.6" cy="9.3" r="2.3"/><path d="M15.2 14.6c2.3-.4 3.9.9 4.3 3.9"/></svg><span>候位</span><i class="badge-n hidden" id="waitN"></i></button>
     <button class="sb" data-v="orders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 15.5v-3M12 15.5v-6.5M15.5 15.5v-4.5"/></svg><span>今日訂單</span></button>
+    <button class="sb" data-v="punch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12.5" r="7.5"/><path d="M12 8.5v4l2.8 1.8M9.5 3.5h5"/></svg><span>打卡</span></button>
     <div class="side-gap"></div>
     <button class="sb" data-v="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h8M17.5 7.5h2M4.5 12h2M10.5 12h9M4.5 16.5h10M18.5 16.5h1"/><circle cx="15" cy="7.5" r="2.2"/><circle cx="8.3" cy="12" r="2.2"/><circle cx="16.6" cy="16.5" r="2.2"/></svg><span>設定</span></button>
     <button class="sb" id="posOut"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 5H7.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6"/><path d="M10.5 12h9M16.5 9l3 3-3 3"/></svg><span>登出</span></button>
@@ -341,6 +371,16 @@
     </div>
 
     <!-- 今日訂單 -->
+    <!-- 打卡：員工點自己的名字＋4 位數打卡密碼（手機打卡照舊）db/82 -->
+    <div class="pane" id="vPunch" style="display:none">
+      <div class="pu-wrap">
+        <div class="pu-clock"><div class="t" id="puNow"></div><div class="d" id="puDate"></div></div>
+        <p class="faint" style="text-align:center; margin:0 0 20px">只列出今天班表上的人。點自己的名字、按確認就打卡。</p>
+        <div class="pu-grid" id="puGrid"></div>
+        <div style="text-align:center; margin-top:22px"><button class="btn btn-ghost" id="tsOpen">＋ 臨時排班</button></div>
+      </div>
+    </div>
+
     <div class="pane" id="vOrders" style="display:none">
       <div class="wrap">
         <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
@@ -437,6 +477,35 @@
       <p class="faint" style="margin:0 0 12px">點一張單，它的品項會搬進來，那張單標成「已併入」。</p>
       <div id="mergeList"></div>
       <div style="display:flex; justify-content:flex-end; margin-top:10px"><button class="btn btn-ghost" id="mergeCancel">取消</button></div>
+    </div>
+  </div>
+
+  <!-- 臨時排班：突然請人來上班（db/85）-->
+  <div class="modal-mask" id="tsMask">
+    <div class="modal" style="max-width:460px">
+      <h3 class="modal-h">臨時排班（今天）</h3>
+      <div class="field"><label class="label">誰來上班</label><div class="ts-who" id="tsWho"></div></div>
+      <div class="field"><label class="label">時間</label>
+        <div style="display:flex; align-items:center; gap:10px"><input class="input" id="tsStart" type="time" step="1800" style="flex:1" /><span class="faint">到</span><input class="input" id="tsEnd" type="time" step="1800" style="flex:1" /></div></div>
+      <p class="faint" style="margin:0 0 12px; font-size:13px">會加進今天的班表，標「臨時排班」，老闆在班表看得到。</p>
+      <div class="pu-err" id="tsErr" role="alert"></div>
+      <div style="display:flex; gap:8px">
+        <button class="btn btn-ghost" id="tsCancel">取消</button><span style="flex:1"></span>
+        <button class="btn btn-ghost" id="tsSave">只排班</button>
+        <button class="btn btn-primary" id="tsSaveIn">排班並上班打卡</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 打卡密碼 -->
+  <div class="modal-mask" id="puMask">
+    <div class="modal pu-modal">
+      <h3 class="modal-h" id="puTitle" style="text-align:center; margin-bottom:4px"></h3>
+      <div class="faint" id="puSub" style="text-align:center"></div>
+      <div class="pu-big" id="puNowBig"></div>
+      <div class="pu-err" id="puErr" role="alert"></div>
+      <button class="pay-btn" id="puGo"></button>
+      <button class="btn btn-ghost" id="puCancel" style="width:100%; margin-top:10px">取消</button>
     </div>
   </div>
 
@@ -1288,6 +1357,71 @@
     const backToFloor = () => { if (sheetOpen()) closeSheet(); if (fromFloor) { fromFloor = false; if (curView !== 'floor') switchView('floor'); else loadFloor(); } else if (curView === 'floor') loadFloor(); };
     setInterval(() => { if (curView === 'floor' && !document.querySelector('.modal-mask.show')) loadFloor(); }, 30000);
 
+    // ── 打卡（db/82）──
+    let puRows = [], puWho = null, puBusy = false;
+    const tick = () => { const n = new Date(); F('puNow').textContent = n.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      F('puDate').textContent = n.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' }); };
+    tick(); setInterval(tick, 10000);
+    async function loadPunch() {
+      const { data, error } = await sb.rpc('pos_punch_board');
+      if (error) { F('puGrid').innerHTML = `<p class="muted">${esc(error.message)}</p>`; return; }
+      puRows = data || [];
+      F('puGrid').innerHTML = puRows.map(r => {
+        const on = r.clock_in && !r.clock_out, done = r.clock_in && r.clock_out;
+        const st = done ? `${hm(r.clock_in)} – ${hm(r.clock_out)}` : on ? `${hm(r.clock_in)} 上班中` : '還沒上班';
+        return `<button class="pu-card ${on ? 'on' : ''} ${done ? 'done' : ''}" data-pu="${r.id}"><span class="nm">${esc(r.name)}</span>${r.shift ? `<span class="sh">班表 ${esc(r.shift)}</span>` : ''}<span class="st">${st}</span><span class="go">${done ? '今天已完成' : on ? '下班打卡' : '上班打卡'}</span></button>`;
+      }).join('') || '<p class="faint" style="grid-column:1/-1; text-align:center; padding:30px 0">今天班表上沒有人。臨時代班請用手機打卡，或請老闆先排班。</p>';
+    }
+    F('puGrid').addEventListener('click', e => {
+      const b = e.target.closest('[data-pu]'); if (!b) return;
+      const r = puRows.find(x => x.id === b.dataset.pu);
+      if (r.clock_in && r.clock_out) return toast(`${r.name} 今天已經打過上下班卡`);
+      puWho = { ...r, kind: r.clock_in ? 'out' : 'in' }; F('puErr').textContent = '';
+      F('puTitle').textContent = r.name;
+      F('puSub').textContent = r.shift ? `今天班表 ${r.shift}` : '';
+      F('puNowBig').textContent = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      F('puGo').textContent = puWho.kind === 'in' ? '上班打卡' : '下班打卡';
+      show('puMask', true);
+    });
+    F('puGo').onclick = async () => {
+      if (puBusy) return; puBusy = true; F('puGo').disabled = true;
+      const { data, error } = await sb.rpc('pos_punch', { p_staff: puWho.id, p_kind: puWho.kind });
+      puBusy = false; F('puGo').disabled = false;
+      if (error) { F('puErr').textContent = error.message; return; }
+      show('puMask', false);
+      toast(`${data.name} ${data.kind === 'in' ? '上班' : '下班'}打卡 ${hm(data.at)}`);
+      loadPunch();
+    };
+    F('puCancel').onclick = () => show('puMask', false);
+    // 臨時排班
+    let tsSel = null;
+    const pad2 = n => String(n).padStart(2, '0');
+    F('tsOpen').onclick = async () => {
+      const { data, error } = await sb.rpc('pos_staff_options');
+      if (error) return toast(error.message, 'error');
+      if (!data.length) return toast('今天所有人都已經有排班了');
+      tsSel = null; F('tsErr').textContent = '';
+      F('tsWho').innerHTML = data.map(x => `<button type="button" data-ts="${x.id}">${esc(x.name)}</button>`).join('');
+      const n = new Date(), m = n.getMinutes() < 30 ? 0 : 30;   // 從現在（取整點／半點）開始，預設 4 小時
+      F('tsStart').value = `${pad2(n.getHours())}:${pad2(m)}`; F('tsEnd').value = `${pad2(Math.min(23, n.getHours() + 4))}:${pad2(m)}`;
+      show('tsMask', true);
+    };
+    F('tsWho').addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; tsSel = b.dataset.ts; [...F('tsWho').children].forEach(x => x.classList.toggle('on', x === b)); F('tsErr').textContent = ''; });
+    F('tsCancel').onclick = () => show('tsMask', false);
+    async function saveTemp(thenIn) {
+      if (!tsSel) { F('tsErr').textContent = '請選誰來上班'; return; }
+      const { data, error } = await sb.rpc('pos_temp_shift', { p_staff: tsSel, p_start: F('tsStart').value, p_end: F('tsEnd').value });
+      if (error) { F('tsErr').textContent = error.message; return; }
+      if (thenIn) {
+        const r = await sb.rpc('pos_punch', { p_staff: tsSel, p_kind: 'in' });
+        if (r.error) { F('tsErr').textContent = '已排班，但打卡失敗：' + r.error.message; loadPunch(); return; }
+        toast(`${data.name} 臨時排班 ${data.shift}，已上班打卡 ${hm(r.data.at)}`);
+      } else toast(`${data.name} 臨時排班 ${data.shift}`);
+      show('tsMask', false); loadPunch();
+    }
+    F('tsSave').onclick = () => saveTemp(false);
+    F('tsSaveIn').onclick = () => saveTemp(true);
+
     // ── 切換畫面 ──
     let curView = 'floor';
     function switchView(v) {
@@ -1299,6 +1433,8 @@
       F('vPos').style.display = v === 'pos' ? '' : 'none';
       F('vOpen').style.display = v === 'open' ? '' : 'none';
       F('vOrders').style.display = v === 'orders' ? '' : 'none';
+      F('vPunch').style.display = v === 'punch' ? '' : 'none';
+      if (v === 'punch') loadPunch();
       F('vWait').style.display = v === 'wait' ? '' : 'none';
       F('vSettings').style.display = v === 'settings' ? '' : 'none';
       F('app').style.display = v === 'settings' ? 'none' : '';
