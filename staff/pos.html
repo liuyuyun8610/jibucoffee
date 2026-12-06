@@ -48,6 +48,7 @@
       font-family: var(--f-sans); box-shadow: 0 1px 2px rgba(92,72,48,.08), 0 4px 14px rgba(92,72,48,.08); transition: transform .12s ease-out, box-shadow .12s; }
     .pu-card:active { transform: scale(.98); box-shadow: 0 1px 2px rgba(92,72,48,.12); }
     .pu-card .nm { font-size: 22px; font-weight: 700; color: #3b3029; }
+    .pu-temp { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #f1ede9; color: #615C5A; font-size: 12px; font-weight: 500; vertical-align: 3px; }
     .pu-card .sh { font-size: 13px; color: #615C5A; font-variant-numeric: tabular-nums; }
     .pu-card .st { font-size: 14px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
     .pu-card .go { margin-top: auto; font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 999px; background: #f1ede9; color: #615C5A; }
@@ -486,7 +487,8 @@
   <div class="modal-mask" id="tsMask">
     <div class="modal" style="max-width:460px">
       <h3 class="modal-h">臨時排班（今天）</h3>
-      <div class="field"><label class="label">誰來上班</label><div class="ts-who" id="tsWho"></div></div>
+      <div class="field"><label class="label">誰來上班</label><div class="ts-who" id="tsWho"></div>
+        <input class="input" id="tsName" maxlength="20" placeholder="名字，例：小王" autocomplete="off" style="display:none; margin-top:10px" /></div>
       <div class="field"><label class="label">時間</label>
         <div style="display:flex; align-items:center; gap:10px"><input class="input" id="tsStart" type="time" step="1800" style="flex:1" /><span class="faint">到</span><input class="input" id="tsEnd" type="time" step="1800" style="flex:1" /></div></div>
       <p class="faint" style="margin:0 0 12px; font-size:13px">會加進今天的班表，標「臨時排班」，老闆在班表看得到。</p>
@@ -1406,7 +1408,7 @@
       F('puGrid').innerHTML = puRows.map(r => {
         const on = r.clock_in && !r.clock_out, done = r.clock_in && r.clock_out;
         const st = done ? `${hm(r.clock_in)} – ${hm(r.clock_out)}` : on ? `${hm(r.clock_in)} 上班中` : '還沒上班';
-        return `<button class="pu-card ${on ? 'on' : ''} ${done ? 'done' : ''}" data-pu="${r.id}"><span class="nm">${esc(r.name)}</span>${r.shift ? `<span class="sh">班表 ${esc(r.shift)}</span>` : ''}<span class="st">${st}</span><span class="go">${done ? '今天已完成' : on ? '下班打卡' : '上班打卡'}</span></button>`;
+        return `<button class="pu-card ${on ? 'on' : ''} ${done ? 'done' : ''}" data-pu="${r.id}"><span class="nm">${esc(r.name)}${r.temp ? '<small class="pu-temp">臨時</small>' : ''}</span>${r.shift ? `<span class="sh">班表 ${esc(r.shift)}</span>` : ''}<span class="st">${st}</span><span class="go">${done ? '今天已完成' : on ? '下班打卡' : '上班打卡'}</span></button>`;
       }).join('') || '<p class="faint" style="grid-column:1/-1; text-align:center; padding:30px 0">今天班表上沒有人。臨時代班請用手機打卡，或請老闆先排班。</p>';
     }
     F('puGrid').addEventListener('click', e => {
@@ -1422,7 +1424,8 @@
     });
     F('puGo').onclick = async () => {
       if (puBusy) return; puBusy = true; F('puGo').disabled = true;
-      const { data, error } = await sb.rpc('pos_punch', { p_staff: puWho.id, p_kind: puWho.kind });
+      const { data, error } = puWho.temp ? await sb.rpc('pos_punch_pt', { p_id: puWho.id, p_kind: puWho.kind })
+        : await sb.rpc('pos_punch', { p_staff: puWho.id, p_kind: puWho.kind });
       puBusy = false; F('puGo').disabled = false;
       if (error) { F('puErr').textContent = error.message; return; }
       show('puMask', false);
@@ -1436,21 +1439,26 @@
     F('tsOpen').onclick = async () => {
       const { data, error } = await sb.rpc('pos_staff_options');
       if (error) return toast(error.message, 'error');
-      if (!data.length) return toast('今天所有人都已經有排班了');
-      tsSel = null; F('tsErr').textContent = '';
-      F('tsWho').innerHTML = data.map(x => `<button type="button" data-ts="${x.id}">${esc(x.name)}</button>`).join('');
+      tsSel = null; F('tsErr').textContent = ''; F('tsName').value = ''; F('tsName').style.display = 'none';
+      F('tsWho').innerHTML = data.map(x => `<button type="button" data-ts="${x.id}">${esc(x.name)}</button>`).join('') + '<button type="button" data-ts="other">＋ 其他人（自己填名字）</button>';
       const n = new Date(), m = n.getMinutes() < 30 ? 0 : 30;   // 從現在（取整點／半點）開始，預設 4 小時
       F('tsStart').value = `${pad2(n.getHours())}:${pad2(m)}`; F('tsEnd').value = `${pad2(Math.min(23, n.getHours() + 4))}:${pad2(m)}`;
       show('tsMask', true);
     };
-    F('tsWho').addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; tsSel = b.dataset.ts; [...F('tsWho').children].forEach(x => x.classList.toggle('on', x === b)); F('tsErr').textContent = ''; });
+    F('tsWho').addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; tsSel = b.dataset.ts; [...F('tsWho').children].forEach(x => x.classList.toggle('on', x === b)); F('tsErr').textContent = '';
+      F('tsName').style.display = tsSel === 'other' ? '' : 'none'; if (tsSel === 'other') F('tsName').focus(); });
     F('tsCancel').onclick = () => show('tsMask', false);
+    F('tsName').addEventListener('input', () => F('tsErr').textContent = '');
     async function saveTemp(thenIn) {
       if (!tsSel) { F('tsErr').textContent = '請選誰來上班'; return; }
-      const { data, error } = await sb.rpc('pos_temp_shift', { p_staff: tsSel, p_start: F('tsStart').value, p_end: F('tsEnd').value });
+      const other = tsSel === 'other', nm = F('tsName').value.trim();
+      if (other && !nm) { F('tsErr').textContent = '請填名字'; F('tsName').focus(); return; }
+      // 偶爾來的人寫進原本的「臨時PT」（db/87），不用建員工帳號；薪資照臨時PT算
+      const { data, error } = other ? await sb.rpc('pos_temp_pt', { p_name: nm, p_start: F('tsStart').value, p_end: F('tsEnd').value })
+        : await sb.rpc('pos_temp_shift', { p_staff: tsSel, p_start: F('tsStart').value, p_end: F('tsEnd').value });
       if (error) { F('tsErr').textContent = error.message; return; }
       if (thenIn) {
-        const r = await sb.rpc('pos_punch', { p_staff: tsSel, p_kind: 'in' });
+        const r = other ? await sb.rpc('pos_punch_pt', { p_id: data.id, p_kind: 'in' }) : await sb.rpc('pos_punch', { p_staff: tsSel, p_kind: 'in' });
         if (r.error) { F('tsErr').textContent = '已排班，但打卡失敗：' + r.error.message; loadPunch(); return; }
         toast(`${data.name} 臨時排班 ${data.shift}，已上班打卡 ${hm(r.data.at)}`);
       } else toast(`${data.name} 臨時排班 ${data.shift}`);
