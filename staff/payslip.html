@@ -20,6 +20,14 @@
     .ps-line.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 7px; font-weight: 600; }
     .ps-net { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid rgba(92,72,48,.3); margin-top: 16px; padding-top: 14px; }
     .ps-net .v { font-family: var(--f-serif); font-size: 22px; font-weight: 700; color: var(--accent-deep); }
+    /* 打卡明細（2026-12-09 使用者：薪資條要看得到打卡紀錄） */
+    .ps-att { margin-top: 22px; }
+    .ps-att .tbl th, .ps-att .tbl td { padding: 7px 8px; font-size: 12.5px; }
+    .ps-att .tag { font-size: 10px; padding: 1px 5px; border-radius: 5px; margin-left: 4px; background: var(--bg-soft); color: var(--accent-deep); white-space: nowrap; }
+    .ps-att .was { text-decoration: line-through; color: var(--ink-faint, #aaa); margin-right: 4px; }
+    .ps-att .tbl tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
+    .ps-att .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    @media (max-width: 520px) { .ps-att .col-shift { display: none; } }
     @media print {
       body * { visibility: hidden !important; }
       #payslip, #payslip * { visibility: visible !important; }
@@ -59,6 +67,17 @@
         <div class="muted" style="font-size:12px; margin-bottom:4px">溝通事項</div>
         <div id="ps-note" style="white-space:pre-wrap; font-size:14px"></div>
       </div>
+      <div class="ps-att" id="ps-att" style="display:none">
+        <p class="ps-sub">打卡明細</p>
+        <div class="scroll">
+          <table class="tbl">
+            <thead><tr><th>日期</th><th class="col-shift">班表</th><th>上班</th><th>下班</th><th class="num">計薪工時</th></tr></thead>
+            <tbody id="ps-att-body"></tbody>
+            <tfoot><tr><td>合計</td><td class="col-shift"></td><td class="num" colspan="3" id="ps-att-sum"></td></tr></tfoot>
+          </table>
+        </div>
+        <p class="faint" style="font-size:11px; margin-top:6px">計薪工時依班表時間計算：上下班在排定時間前後 15 分鐘內算準時，其餘以最近的半點計。標「店長修正」的那天以店長審核後的時數為準。</p>
+      </div>
       <p class="faint" style="text-align:center; margin-top:18px">本表為系統產生之薪資明細，如有疑問請洽店長。</p>
     </div>
 
@@ -90,7 +109,74 @@
         .select('name,employee_no,department,position,insured_salary').eq('id', rec.staff_id).maybeSingle();
 
       render(rec, items || [], emp || {});
+      loadAttendance(rec);
     })();
+
+    // ── 打卡明細：與後台算薪同一套工時規則（manage.js workedMinutes / attendanceHours） ──
+    const _roundHalf = m => Math.round(m / 30) * 30;
+    const _clockMin = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
+    const _hhmmMin = s => { if (!s) return null; const m = String(s).match(/(\d{1,2}):(\d{2})/); return m ? (+m[1] * 60 + +m[2]) : null; };
+    function workedMinutes(clockIn, clockOut, ss, se) {
+      if (!(clockIn && clockOut)) return 0;
+      const inM = _clockMin(clockIn); let outM = _clockMin(clockOut); if (outM < inM) outM += 1440;
+      if (ss != null && se != null && se < ss) se += 1440;
+      const GR = 15;
+      const effStart = (ss == null) ? _roundHalf(inM) : (inM <= ss + GR ? ss : _roundHalf(inM));
+      const effEnd = (se == null) ? _roundHalf(outM) : ((outM >= se - GR && outM <= se + GR) ? se : _roundHalf(outM));
+      let w = effEnd - effStart; if (w < 0) w += 1440;
+      return Math.max(0, w);
+    }
+    async function loadAttendance(rec) {
+      const y = rec.year, mo = rec.month;
+      const start = `${y}-${String(mo).padStart(2, '0')}-01`;
+      const endD = new Date(y, mo, 0);
+      const end = `${endD.getFullYear()}-${String(endD.getMonth() + 1).padStart(2, '0')}-${String(endD.getDate()).padStart(2, '0')}`;
+      const [{ data: att }, { data: sh }, { data: adj }] = await Promise.all([
+        sb.from('attendance').select('work_date,clock_in,clock_out').eq('staff_id', rec.staff_id).gte('work_date', start).lte('work_date', end).order('work_date'),
+        sb.from('shifts').select('work_date,start_time,end_time,is_double_pay').eq('staff_id', rec.staff_id).gte('work_date', start).lte('work_date', end),
+        sb.from('attendance_adjustments').select('work_date,minutes,note').eq('staff_id', rec.staff_id).gte('work_date', start).lte('work_date', end),
+      ]);
+      const recs = att || [];
+      if (!recs.length) return;
+      const sch = {}, dbl = new Set();
+      (sh || []).forEach(s => {
+        if (s.is_double_pay) dbl.add(s.work_date);
+        const ss = _hhmmMin(s.start_time), se = _hhmmMin(s.end_time);
+        const cur = sch[s.work_date] || { ss: null, se: null, txt: [] };
+        if (ss != null) cur.ss = cur.ss == null ? ss : Math.min(cur.ss, ss);
+        if (se != null) cur.se = cur.se == null ? se : Math.max(cur.se, se);
+        if (s.start_time || s.end_time) cur.txt.push(`${(s.start_time || '').slice(0, 5)}–${(s.end_time || '').slice(0, 5)}`);
+        sch[s.work_date] = cur;
+      });
+      const adjMap = {}; (adj || []).forEach(x => { adjMap[x.work_date] = { m: Number(x.minutes), note: x.note || '' }; });
+      const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+      const hhmm = t => t ? new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      const fmtHM = m => `${Math.floor(m / 60)}h${m % 60 ? (m % 60) + 'm' : ''}`;
+      let nMin = 0, dMin = 0;
+      document.getElementById('ps-att-body').innerHTML = recs.map(a => {
+        const sc = sch[a.work_date] || {};
+        const has = a.clock_in && a.clock_out;
+        const auto = has ? workedMinutes(a.clock_in, a.clock_out, sc.ss, sc.se) : 0;
+        const ov = adjMap[a.work_date];
+        const m = ov ? ov.m : auto;
+        if (dbl.has(a.work_date)) dMin += m; else nMin += m;
+        const tags = (dbl.has(a.work_date) ? '<span class="tag">雙倍</span>' : '') +
+          (ov ? `<span class="tag" title="${escapeHtml(ov.note)}">店長修正${ov.note ? '：' + escapeHtml(ov.note) : ''}</span>` : '');
+        const wt = (has || ov)
+          ? (ov && has && ov.m !== auto ? `<span class="was">${fmtHM(auto)}</span>` : '') + fmtHM(m)
+          : '<span class="faint">未打卡</span>';
+        return `<tr>
+          <td style="white-space:nowrap">${a.work_date.slice(5).replace('-', '/')}（${WEEK[new Date(a.work_date + 'T00:00').getDay()]}）</td>
+          <td class="col-shift faint">${(sc.txt || []).join('、') || '—'}</td>
+          <td>${hhmm(a.clock_in)}</td><td>${hhmm(a.clock_out)}</td>
+          <td class="num" style="white-space:nowrap">${wt}${tags}</td>
+        </tr>`;
+      }).join('');
+      const h = x => (Math.round(x / 60 * 10) / 10);
+      document.getElementById('ps-att-sum').textContent =
+        `${recs.filter(a => a.clock_in).length} 天　${h(nMin + dMin)} 小時${dMin ? `（一般 ${h(nMin)}・雙倍 ${h(dMin)}）` : ''}`;
+      document.getElementById('ps-att').style.display = 'block';
+    }
 
     function fail(t) {
       document.getElementById('msg').textContent = t;
