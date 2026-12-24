@@ -45,6 +45,10 @@
     return wrap(b);
   }
 
+  /* 單子底部的文字（2026-12-25 店主指定）：結帳明細印「謝謝光臨」＋IG；點餐明細（還沒結帳）只印 IG。發票、製作單不印。 */
+  const IG_LINE = 'Instagram @jibucoffee';
+  const footer = thanks => `<feed unit="12"/><text align="center"/>${thanks ? `<text em="true"/>${T('謝謝光臨')}${NL}<text em="false"/>` : ''}${T(IG_LINE)}${NL}`;
+
   /* 結帳明細（不是發票）：店名、取餐號、品項金額、合計、付款方式。
      opt.unpaid＝點餐明細（送單後給客人的，還沒結帳）：標題不同、只有小計、不印付款方式 */
   function receiptXml(o, items, opt = {}) {
@@ -60,12 +64,12 @@
       const sum = items.reduce((t, i) => t + Number(i.line_total || 0), 0);
       b += `<text dw="true" em="true"/>${T(padLR('小計', money(sum), COLS / 2))}${NL}<text dw="false" em="false"/>`;
       b += `<text align="center"/>${T('尚未結帳，用餐後請至櫃檯結帳')}${NL}`;
-      return wrap(b);
+      return wrap(b + footer(false));
     }
     if (o.discount) b += `${T(padLR('折扣', '-' + money(o.discount)))}${NL}`;
     b += `<text dw="true" em="true"/>${T(padLR('合計', money(o.total), COLS / 2))}${NL}<text dw="false" em="false"/>`;
     b += `${T(padLR(PAY[o.pay_method] || '', o.pay_method === 'cash' ? '收 ' + money(o.cash_received) + '  找 ' + money(o.change_due) : ''))}${NL}`;
-    return wrap(b);
+    return wrap(b + footer(true));
   }
 
   /* 電子發票證明聯（2026-12-06）：58mm 紙（寬 5.7cm），版面依財政部「電子發票證明聯一維及二維條碼規格」。
