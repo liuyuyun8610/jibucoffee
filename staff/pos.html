@@ -10,6 +10,10 @@
     /* 收銀（自建 POS，2026-12-05）。後結帳：點餐 → 送單（未結帳）→ 可加點 → 客人要走時結帳。
        iPad 橫向為主：左邊這一單、右邊品項。樣式沿用員工系統 */
     body { overflow: hidden; }
+    /* 視窗內容太長時（品項多的訂單明細、註記多的品項）：讓視窗自己捲動。
+       iPad 上整頁不能捲，原本靠外層遮罩捲，手指按在視窗上會拉不動（2026-12-25 實機回報） */
+    .modal-mask { padding: 24px 16px; overscroll-behavior: contain; }
+    .modal-mask .modal { max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     /* 左側直立功能列 */
     .shell { display: grid; grid-template-columns: 88px 1fr; height: 100dvh; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
     .main { min-width: 0; height: 100%; overflow: hidden; }
