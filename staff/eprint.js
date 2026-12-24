@@ -7,10 +7,12 @@
   const COLS = 32;   // 57/58mm 紙一行約 32 個半形字（中文字算 2）
   const xe = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
   const he = xe;
-  const w = s => [...String(s)].reduce((n, ch) => n + (/[\u0000-ÿ]/.test(ch) ? 1 : 2), 0);
+  // 字寬：只有 ASCII 算 1 格，其餘（中文、×、・、全形符號）實機都印成 2 格（2026-12-25 實機：把 × 算 1 格會讓金額被擠到下一行）
+  const w = s => [...String(s)].reduce((n, ch) => n + (/[\u0020-\u007e]/.test(ch) ? 1 : 2), 0);
   const padLR = (l, r, cols = COLS) => { const gap = cols - w(l) - w(r); return gap >= 1 ? l + ' '.repeat(gap) + r : l + '\n' + ' '.repeat(Math.max(0, cols - w(r))) + r; };
   const money = n => '$' + Number(n || 0).toLocaleString('en-US');
-  const hm = d => new Date(d || Date.now()).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  // 自己組「12/25 01:12」：toLocaleString 在 iPad 上日期與時間之間是特殊空白，實機印不出來，兩段會黏在一起
+  const hm = d => { const t = new Date(d || Date.now()), z = n => String(n).padStart(2, '0'); return `${t.getMonth() + 1}/${t.getDate()} ${z(t.getHours())}:${z(t.getMinutes())}`; };
   const modLine = i => [...(i.mods || []).map(m => m.name)].join('・');
 
   // ── XML 小工具 ──
@@ -47,7 +49,7 @@
      opt.unpaid＝點餐明細（送單後給客人的，還沒結帳）：標題不同、只有小計、不印付款方式 */
   function receiptXml(o, items, opt = {}) {
     const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳', mixed: 'AA 分開付' };
-    let b = `<text align="center"/>${LOGO}<text dw="true" em="true"/>${T('一坨咖啡')}${NL}<text dw="false" em="false"/>`;
+    let b = `<text align="center"/>${LOGO}<text em="true"/>${T('一坨咖啡')}${NL}<text em="false"/>`;
     b += `${T(opt.unpaid ? '點餐明細（未結帳）' : '結帳明細（非發票）')}${NL}${T(o.ticket_no + ' 號　' + (opt.unpaid ? [o.dine, o.table_label].filter(Boolean).join('・') + '　' + hm() : hm(o.paid_at)))}${NL}<text align="left"/>${T('-'.repeat(COLS))}${NL}`;
     items.forEach(i => {
       b += `${T(padLR(i.name + (i.qty > 1 ? ' ×' + i.qty : ''), money(i.line_total)))}${NL}`;
@@ -87,10 +89,18 @@
     b += `${T(padLR('隨機碼 ' + inv.random, '總計 ' + inv.total))}${NL}`;
     b += `${T(padLR('賣方 ' + inv.seller, inv.buyer ? '買方 ' + inv.buyer : ''))}${NL}`;
     b += `<feed unit="8"/><text align="center"/><barcode type="code39" hri="none" width="1" height="48">${xe(code39)}</barcode>`;
-    // 兩個 QR 並排（頁面模式）；每個至少 1.5cm，四周留白 0.2cm
-    b += `<page><area x="0" y="0" width="360" height="190"/>`
-      + `<position x="12" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrLeft || '')}</symbol>`
-      + `<position x="192" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrRight || '**')}</symbol></page>`;
+    /* 兩個 QR 並排（頁面模式）。2026-12-25 實機校正：
+       - <position> 是 QR 的「左上角」，往下畫；原本 y=180 等於畫到區域外，整塊空白。
+       - 頁面模式不吃左邊界指令，area 要自己從 x=18 開始，才不會壓到紙邊藍字。
+       - 右邊補空白到跟左邊一樣長（UTF-8 位元組），兩個 QR 才會同版本、同大小。
+       每格 3 點：41 格的 V6 約 1.5cm。 */
+    const bytes = t => new TextEncoder().encode(String(t)).length;
+    const qrL = String(inv.qrLeft || '');
+    let qrR = String(inv.qrRight || '**');
+    if (bytes(qrR) < bytes(qrL)) qrR += ' '.repeat(bytes(qrL) - bytes(qrR));
+    b += `<feed unit="12"/><page><area x="18" y="0" width="384" height="150"/>`
+      + `<position x="34" y="0"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(qrL)}</symbol>`
+      + `<position x="214" y="0"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(qrR)}</symbol></page>`;
     return wrap(b);
   }
 
