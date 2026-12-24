@@ -89,10 +89,18 @@
     b += `${T(padLR('隨機碼 ' + inv.random, '總計 ' + inv.total))}${NL}`;
     b += `${T(padLR('賣方 ' + inv.seller, inv.buyer ? '買方 ' + inv.buyer : ''))}${NL}`;
     b += `<feed unit="8"/><text align="center"/><barcode type="code39" hri="none" width="1" height="48">${xe(code39)}</barcode>`;
-    // 兩個 QR 並排（頁面模式）；每個至少 1.5cm，四周留白 0.2cm
-    b += `<page><area x="0" y="0" width="360" height="190"/>`
-      + `<position x="12" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrLeft || '')}</symbol>`
-      + `<position x="192" y="180"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(inv.qrRight || '**')}</symbol></page>`;
+    /* 兩個 QR 並排（頁面模式）。2026-12-25 實機校正：
+       - <position> 是 QR 的「左上角」，往下畫；原本 y=180 等於畫到區域外，整塊空白。
+       - 頁面模式不吃左邊界指令，area 要自己從 x=18 開始，才不會壓到紙邊藍字。
+       - 右邊補空白到跟左邊一樣長（UTF-8 位元組），兩個 QR 才會同版本、同大小。
+       每格 3 點：41 格的 V6 約 1.5cm。 */
+    const bytes = t => new TextEncoder().encode(String(t)).length;
+    const qrL = String(inv.qrLeft || '');
+    let qrR = String(inv.qrRight || '**');
+    if (bytes(qrR) < bytes(qrL)) qrR += ' '.repeat(bytes(qrL) - bytes(qrR));
+    b += `<feed unit="12"/><page><area x="18" y="0" width="384" height="150"/>`
+      + `<position x="34" y="0"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(qrL)}</symbol>`
+      + `<position x="214" y="0"/><symbol type="qrcode_model_2" level="level_l" width="3">${xe(qrR)}</symbol></page>`;
     return wrap(b);
   }
 
