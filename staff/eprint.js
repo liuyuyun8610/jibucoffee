@@ -43,16 +43,23 @@
     return wrap(b);
   }
 
-  /* 結帳明細（不是發票）：店名、取餐號、品項金額、合計、付款方式 */
+  /* 結帳明細（不是發票）：店名、取餐號、品項金額、合計、付款方式。
+     opt.unpaid＝點餐明細（送單後給客人的，還沒結帳）：標題不同、只有小計、不印付款方式 */
   function receiptXml(o, items, opt = {}) {
     const PAY = { cash: '現金', linepay: 'LINE Pay', ubereats: 'Uber Eats', transfer: '轉帳', mixed: 'AA 分開付' };
     let b = `<text align="center"/>${LOGO}<text dw="true" em="true"/>${T('一坨咖啡')}${NL}<text dw="false" em="false"/>`;
-    b += `${T('結帳明細（非發票）')}${NL}${T(o.ticket_no + ' 號　' + hm(o.paid_at))}${NL}<text align="left"/>${T('-'.repeat(COLS))}${NL}`;
+    b += `${T(opt.unpaid ? '點餐明細（未結帳）' : '結帳明細（非發票）')}${NL}${T(o.ticket_no + ' 號　' + (opt.unpaid ? [o.dine, o.table_label].filter(Boolean).join('・') + '　' + hm() : hm(o.paid_at)))}${NL}<text align="left"/>${T('-'.repeat(COLS))}${NL}`;
     items.forEach(i => {
       b += `${T(padLR(i.name + (i.qty > 1 ? ' ×' + i.qty : ''), money(i.line_total)))}${NL}`;
       const m = modLine(i); if (m) b += `${T('  ' + m)}${NL}`;
     });
     b += `${T('-'.repeat(COLS))}${NL}`;
+    if (opt.unpaid) {
+      const sum = items.reduce((t, i) => t + Number(i.line_total || 0), 0);
+      b += `<text dw="true" em="true"/>${T(padLR('小計', money(sum), COLS / 2))}${NL}<text dw="false" em="false"/>`;
+      b += `<text align="center"/>${T('尚未結帳，用餐後請至櫃檯結帳')}${NL}`;
+      return wrap(b);
+    }
     if (o.discount) b += `${T(padLR('折扣', '-' + money(o.discount)))}${NL}`;
     b += `<text dw="true" em="true"/>${T(padLR('合計', money(o.total), COLS / 2))}${NL}<text dw="false" em="false"/>`;
     b += `${T(padLR(PAY[o.pay_method] || '', o.pay_method === 'cash' ? '收 ' + money(o.cash_received) + '  找 ' + money(o.change_due) : ''))}${NL}`;
