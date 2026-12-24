@@ -37,7 +37,7 @@
     .rp-prod .n.none { color: #c9b99f; }
     .rrow { display: grid; grid-template-columns: 1fr 120px 56px 28px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
     .rrow .input { padding: 7px 9px; }
-    .prow2 { display: grid; grid-template-columns: 1fr 1.2fr 64px 64px 1.6fr 40px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .prow2 { display: grid; grid-template-columns: 1fr 1.2fr 64px 64px 64px 1.6fr 40px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
     .prow2.head { font-size: 12px; color: var(--ink-faint); padding-top: 0; }
     .prow2 .input { padding: 7px 9px; }
     .prow2 .mtag { margin: 0 4px 4px 0; }
@@ -147,8 +147,8 @@
     <div id="sPrint" style="display:none">
       <div class="card">
         <h2 class="card-h" style="margin-bottom:6px">出單機</h2>
-        <p class="faint" style="margin-top:0">收銀送單、加點時自動印製作單；結帳時可印明細（不是發票）。「只印分類」沒選＝全部品項都印。</p>
-        <div class="prow2 head"><span>名稱</span><span>印表機 IP</span><span>製作單</span><span>結帳明細</span><span>只印分類</span><span></span></div>
+        <p class="faint" style="margin-top:0">收銀送單、加點時自動印製作單；「點餐明細」是送單後給客人的品項與小計（未結帳）；結帳時可印明細（不是發票）。「只印分類」沒選＝全部品項都印。</p>
+        <div class="prow2 head"><span>名稱</span><span>印表機 IP</span><span>製作單</span><span>點餐明細</span><span>結帳明細</span><span>只印分類</span><span></span></div>
         <div id="printers"></div>
         <button class="btn btn-primary btn-sm" id="addPrinter" style="margin-top:12px">＋ 新增出單機</button>
       </div>
@@ -527,6 +527,7 @@
           <input class="input" data-f="name" value="${esc(p.name)}" />
           <input class="input" data-f="host" value="${esc(p.host)}" placeholder="192.168.1.50" inputmode="decimal" />
           <button class="sw ${p.ticket ? 'on' : ''}" data-act="ticket" aria-label="印製作單"></button>
+          <button class="sw ${p.order_slip ? 'on' : ''}" data-act="order_slip" aria-label="印點餐明細"></button>
           <button class="sw ${p.receipt ? 'on' : ''}" data-act="receipt" aria-label="印結帳明細"></button>
           <div>${cats.filter(c => c.is_active).map(c => `<span class="mtag ${(p.categories || []).includes(c.key) ? 'on' : ''}" data-ck="${esc(c.key)}">${esc(c.name)}</span>`).join('')}</div>
           <button class="x" data-act="del" aria-label="刪除">×</button>
@@ -550,7 +551,7 @@
       const t = e.target.closest('[data-ck]');
       if (t) { const set = new Set(p.categories || []); set.has(t.dataset.ck) ? set.delete(t.dataset.ck) : set.add(t.dataset.ck); await save('pos_printers', p.id, { categories: set.size ? [...set] : null }, p); return renderPrinters(); }
       const b = e.target.closest('[data-act]'); if (!b) return;
-      if (b.dataset.act === 'ticket' || b.dataset.act === 'receipt') { await save('pos_printers', p.id, { [b.dataset.act]: !p[b.dataset.act] }, p); renderPrinters(); }
+      if (b.dataset.act === 'ticket' || b.dataset.act === 'receipt' || b.dataset.act === 'order_slip') { await save('pos_printers', p.id, { [b.dataset.act]: !p[b.dataset.act] }, p); renderPrinters(); }
       if (b.dataset.act === 'del') { if (!confirm(`刪除「${p.name}」？`)) return; if (await save('pos_printers', p.id, { is_active: false })) { printers = printers.filter(x => x.id !== p.id); renderPrinters(); } }
       if (b.dataset.act === 'test') {
         b.disabled = true; b.textContent = '列印中…';

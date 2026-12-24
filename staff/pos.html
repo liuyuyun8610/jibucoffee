@@ -865,7 +865,7 @@
       sending = false; renderCart();
       if (r.error) return toast('沒有送出：' + r.error.message + '（可以再按一次，不會重複）', 'error');
       const d = r.data, wasAdd = !!addTo;
-      if (!d.dup) printBatch(d.id, wasAdd ? d.batch_no : 1, false);   // 自動出製作單（有設定出單機才印）
+      if (!d.dup) { printBatch(d.id, wasAdd ? d.batch_no : 1, false); printOrderSlip(d.id, false); }   // 自動出製作單、點餐明細（有設定出單機才印）
       if (!wasAdd && curCust) { const c = await sb.rpc('pos_set_order_customer', { p_order: d.id, p_customer: curCust.id }); if (c.error) toast('單已送出，但沒記到客人：' + c.error.message, 'error'); }
       const tl = pickTable ? pickTable.label : null;
       sendId = null; cart = []; addTo = null; pickTable = null; curCust = null; renderCart(); refreshOpenCount();
@@ -943,6 +943,8 @@
           ${i.voided ? `<span class="faint">已刪：${esc(i.void_reason)}</span>` : `<button class="btn btn-danger btn-sm" data-vi="${i.id}" data-nm="${esc(i.name)}">刪除</button>`}
           ${i.mods.length || i.note ? `<span class="mods">${esc([...i.mods.map(m => m.name), i.note].filter(Boolean).join('・'))}</span>` : ''}
         </div>`).join('')}`).join('');
+      // 點餐明細（未結帳）：給客人看的品項與小計，隨時可印
+      if (o.pos_order_items.some(i => !i.voided)) F('detLines').insertAdjacentHTML('beforeend', '<div class="d-batch"><span>給客人的點餐明細</span><button data-slip="1">印點餐明細</button></div>');
       F('detTotal').textContent = money(o.total);
       // 品項都刪光了：單留著（取餐號、桌位不變），提示加點或整筆作廢；不能結帳
       const live = o.pos_order_items.filter(i => !i.voided).length;
@@ -960,6 +962,7 @@
     F('detLines').addEventListener('click', e => {
       const rp = e.target.closest('[data-rp]');
       if (rp) { printBatch(det.id, Number(rp.dataset.rp), true); return; }
+      if (e.target.closest('[data-slip]')) { printOrderSlip(det.id, true); return; }
       const b = e.target.closest('[data-vi]'); if (!b) return;
       askReason(`刪除「${b.dataset.nm}」`, '客人取消或點錯時用。會留下紀錄。', async r => {
         const { error } = await sb.rpc('pos_void_item', { p_item: Number(b.dataset.vi), p_reason: r });
@@ -1673,6 +1676,17 @@
       }
       if (fails.length) toast(`${o.ticket_no} 號製作單沒印出（${fails.join('；')}），到「未結帳」可補印`, 'error');
       else if (reprint) toast('已補印');
+    }
+    /* 點餐明細（未結帳）：送單、加點後自動印（出單機勾了「點餐明細」才印）；手動按鈕則勾了「點餐明細」或「結帳明細」的那台都可以印 */
+    async function printOrderSlip(orderId, manual) {
+      const ps = printers.filter(p => p.order_slip || (manual && p.receipt));
+      if (!ps.length) { if (manual) toast('還沒設定出單機（設定 → 出單機，勾「點餐明細」）', 'error'); return; }
+      const o = await orderWith(orderId); if (!o) return;
+      const items = o.pos_order_items.filter(i => !i.voided); if (!items.length) return;
+      const fails = [];
+      for (const p of ps) { const r = await EPrint.send(p.host, EPrint.receiptXml(o, items, { unpaid: true })); if (!r.ok) fails.push(`${p.name}：${r.error}`); }
+      if (fails.length) toast(`點餐明細沒印出（${fails.join('；')}），到「未結帳」可以再印`, 'error');
+      else if (manual) toast('已印點餐明細');
     }
     async function printReceipt(orderId) {
       const ps = printers.filter(p => p.receipt); if (!ps.length) return;
